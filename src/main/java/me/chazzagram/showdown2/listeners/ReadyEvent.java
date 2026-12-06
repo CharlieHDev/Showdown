@@ -3,6 +3,7 @@ package me.chazzagram.showdown2.listeners;
 import me.chazzagram.showdown2.Showdown2;
 import me.chazzagram.showdown2.files.PlayerConfig;
 import me.chazzagram.showdown2.files.PlayerInfoConfig;
+import me.chazzagram.showdown2.files.ReadyStatsConfig;
 import org.bukkit.*;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Firework;
@@ -17,6 +18,7 @@ import org.bukkit.event.player.PlayerToggleSneakEvent;
 import org.bukkit.inventory.meta.FireworkMeta;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Random;
 
@@ -53,6 +55,11 @@ public class ReadyEvent implements Listener {
                                 PlayerInfoConfig.get().set("players." + e.getPlayer().getName() + ".bestreadycheck", plugin.readyPlayerCount);
                                 PlayerInfoConfig.save();
                             }
+                            String path = "readystats." + e.getPlayer().getName() + ".placements";
+                            List<Integer> placements = ReadyStatsConfig.get().getIntegerList(path);
+                            placements.add(plugin.readyPlayerCount);
+                            ReadyStatsConfig.get().set(path, placements);
+                            ReadyStatsConfig.save();
                         }
                         plugin.summonFirework(e.getPlayer().getLocation(), PlayerConfig.get().getString("players." + e.getPlayer().getName() + ".team"));
                     }
@@ -85,6 +92,11 @@ public class ReadyEvent implements Listener {
                                 PlayerInfoConfig.get().set("players." + e.getPlayer().getName() + ".bestreadycheck", plugin.readyPlayerCount);
                                 PlayerInfoConfig.save();
                             }
+                            String path = "readystats." + e.getPlayer().getName() + ".placements";
+                            List<Integer> placements = ReadyStatsConfig.get().getIntegerList(path);
+                            placements.add(plugin.readyPlayerCount);
+                            ReadyStatsConfig.get().set(path, placements);
+                            ReadyStatsConfig.save();
                         }
                         plugin.summonFirework(e.getPlayer().getLocation(), PlayerConfig.get().getString("players." + e.getPlayer().getName() + ".team"));
                     }
@@ -115,6 +127,11 @@ public class ReadyEvent implements Listener {
                                 PlayerInfoConfig.get().set("players." + p.getName() + ".bestreadycheck", plugin.readyPlayerCount);
                                 PlayerInfoConfig.save();
                             }
+                            String path = "readystats." + p.getName() + ".placements";
+                            List<Integer> placements = ReadyStatsConfig.get().getIntegerList(path);
+                            placements.add(plugin.readyPlayerCount);
+                            ReadyStatsConfig.get().set(path, placements);
+                            ReadyStatsConfig.save();
                         }
                         plugin.summonFirework(p.getLocation(), PlayerConfig.get().getString("players." + p.getName() + ".team"));
                     }
@@ -150,6 +167,11 @@ public class ReadyEvent implements Listener {
                                     PlayerInfoConfig.get().set("players." + event.getPlayer().getName() + ".bestreadycheck", plugin.readyPlayerCount);
                                     PlayerInfoConfig.save();
                                 }
+                                String path = "readystats." + event.getPlayer().getName() + ".placements";
+                                List<Integer> placements = ReadyStatsConfig.get().getIntegerList(path);
+                                placements.add(plugin.readyPlayerCount);
+                                ReadyStatsConfig.get().set(path, placements);
+                                ReadyStatsConfig.save();
                             }
                             plugin.summonFirework(p.getLocation(), PlayerConfig.get().getString("players." + p.getName() + ".team"));
                         }

@@ -41,7 +41,9 @@ public class DoubleJumpEvent implements Listener {
             }
             e.setCancelled(true);
             p.playSound(p.getLocation(), Sound.ENTITY_ENDER_DRAGON_FLAP, 10, 2F);
-            p.spigot().sendMessage(ChatMessageType.ACTION_BAR, TextComponent.fromLegacy(""));
+            if(!plugin.runningTimers.containsKey(p.getName() + "killcard")) {
+                p.spigot().sendMessage(ChatMessageType.ACTION_BAR, TextComponent.fromLegacy(""));
+            }
             String name = p.getName() + "dj";
             BukkitTask task = new BukkitRunnable() {
                 int timeLeft = 5;

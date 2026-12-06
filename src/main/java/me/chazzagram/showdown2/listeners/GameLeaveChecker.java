@@ -108,6 +108,14 @@ public class GameLeaveChecker {
                             if (Objects.equals(plugin.winningTeam, "")) {
                                 plugin.winningTeam = "NO TEAM";
                             }
+
+                            List<String> survivingPlayers = plugin.getPlayers().stream()
+                                    .map(Player::getName)
+                                    .filter((player) -> !plugin.deadPlayers.contains(player))
+                                    .toList();
+
+                            plugin.displaySurvivingPlayers(survivingPlayers);
+
                             plugin.runningTimers.remove("zoomogo");
                             plugin.gameEnd();
                         }
@@ -213,6 +221,14 @@ public class GameLeaveChecker {
                         if (Objects.equals(plugin.winningTeam, "")) {
                             plugin.winningTeam = "NO TEAM";
                         }
+
+                        List<String> survivingPlayers = plugin.getPlayers().stream()
+                                .map(Player::getName)
+                                .filter((player) -> !plugin.deadPlayers.contains(player))
+                                .toList();
+
+                        plugin.displaySurvivingPlayers(survivingPlayers);
+
                         plugin.runningTimers.remove("crumbleclash");
                         plugin.gameEnd();
                     }
@@ -422,6 +438,14 @@ public class GameLeaveChecker {
                     if (Objects.equals(plugin.winningTeam, "")) {
                         plugin.winningTeam = "NO TEAM";
                     }
+
+                    List<String> survivingPlayers = plugin.getPlayers().stream()
+                            .map(Player::getName)
+                            .filter((player) -> !plugin.deadPlayers.contains(player))
+                            .toList();
+
+                    plugin.displaySurvivingPlayers(survivingPlayers);
+
                     plugin.runningTimers.remove("zoomogo");
                     plugin.gameEnd();
                 }
@@ -475,6 +499,14 @@ public class GameLeaveChecker {
                 if (Objects.equals(plugin.winningTeam, "")) {
                     plugin.winningTeam = "NO TEAM";
                 }
+
+                List<String> survivingPlayers = plugin.getPlayers().stream()
+                        .map(Player::getName)
+                        .filter((player) -> !plugin.deadPlayers.contains(player))
+                        .toList();
+
+                plugin.displaySurvivingPlayers(survivingPlayers);
+
                 plugin.runningTimers.remove("crumbleclash");
                 plugin.gameEnd();
             }

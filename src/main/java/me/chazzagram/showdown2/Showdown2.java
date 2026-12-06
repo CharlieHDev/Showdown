@@ -6,12 +6,12 @@ import fr.skytasul.glowingentities.GlowingBlocks;
 import fr.skytasul.glowingentities.GlowingEntities;
 import me.chazzagram.showdown2.commands.*;
 import me.chazzagram.showdown2.expansions.MongoManager;
+import me.chazzagram.showdown2.expansions.NametagHandler;
 import me.chazzagram.showdown2.expansions.SpigotExpansion;
 import me.chazzagram.showdown2.expansions.TiltifyChecker;
 import me.chazzagram.showdown2.files.*;
 import me.chazzagram.showdown2.listeners.*;
-import me.chazzagram.showdown2.recaps.DimensionDashRecap;
-import me.chazzagram.showdown2.recaps.GameRecap;
+import me.chazzagram.showdown2.recaps.*;
 import me.clip.placeholderapi.PlaceholderAPI;
 import net.kyori.adventure.text.Component;
 import net.md_5.bungee.api.ChatMessageType;
@@ -65,9 +65,21 @@ import java.util.*;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
+import static java.util.stream.Collectors.toList;
 import static org.bukkit.util.NumberConversions.round;
 
 public final class Showdown2 extends JavaPlugin implements Listener {
+
+    public PrivateMessageHandler privateMessageHandler;
+
+    public List<String> draftManagers = new ArrayList<>(List.of("Chazzagram"));
+
+    public NametagHandler nametagHandler;
+
+    public LocalTime gameStartTime;
+
+    private static final int FRAMES = 10;
+    private static final int CARD_ADVANCE = 167;
 
     public HashMap<String, GameRecap> gameRecaps = new HashMap<>();
 
@@ -92,7 +104,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
     public LobbyPvPManager pvpArenaManager;
 
     // Crumble Clash Border
-    public final int ccMIN_X = 21,  ccMAX_X = 112;
+    public final int ccMIN_X = 21, ccMAX_X = 112;
     public final int ccMIN_Y = 175, ccMAX_Y = 230;
     public final int ccMIN_Z = 455, ccMAX_Z = 546;
 
@@ -511,7 +523,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
     public String timerLabel = "Starting Soon..";
 
     public int targetTime = 0;
-    
+
     public boolean ccRoundStarted = false;
 
     public boolean playersShown = true;
@@ -533,6 +545,10 @@ public final class Showdown2 extends JavaPlugin implements Listener {
 
         plugin = this;
 
+        privateMessageHandler = new PrivateMessageHandler(plugin);
+
+        nametagHandler = new NametagHandler(plugin);
+
         musicManager = new LobbyMusicManager(plugin);
 
         voteFrozenManager = new VoteFrozenManager(plugin);
@@ -553,12 +569,12 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         incentivesActive.put("Speed", false); // Push
         incentivesActive.put("Punch", false); // Craftalot
 
-        for(int i = 0; i <= 3; i++){
+        for (int i = 0; i <= 3; i++) {
             Block[] blocks = new Block[2];
             World world = Bukkit.getWorld("build");
-            blocks[0] = world.getBlockAt(1073 + (101*i), -61, -403);
-            blocks[1] = world.getBlockAt(1073 + (101*i), -61, -499);
-            mapSides.put("map" + (i+1), blocks);
+            blocks[0] = world.getBlockAt(1073 + (101 * i), -61, -403);
+            blocks[1] = world.getBlockAt(1073 + (101 * i), -61, -499);
+            mapSides.put("map" + (i + 1), blocks);
         }
 
         Block[] blocks = new Block[2];
@@ -580,7 +596,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         ddMapWalkableBlock.put(Material.STRIPPED_BIRCH_WOOD, "2023");
         ddMapWalkableBlock.put(Material.ORANGE_TERRACOTTA, "Chaos Canyon");
 
-        ddTeleportLocations.put("Ski Resort", new Location(Bukkit.getWorld("build"), -979, 144, 1104, 0 , 0));
+        ddTeleportLocations.put("Ski Resort", new Location(Bukkit.getWorld("build"), -979, 144, 1104, 0, 0));
         ddTeleportLocations.put("2023", new Location(Bukkit.getWorld("build"), -529, 144, 1104, 0, 0));
         ddTeleportLocations.put("Chaos Canyon", new Location(Bukkit.getWorld("build"), -1261, -10, 79, 0, 0));
 
@@ -592,18 +608,21 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         this.getCommand("mcevent").setExecutor(new MainCommand(this));
         this.getCommand("mcevent").setTabCompleter(new TabCompleterCMD());
         this.getCommand("pvparena").setExecutor(new PvPArenaCommand(this));
+        this.getCommand("message").setExecutor(new MessageCommand(this));
+        this.getCommand("reply").setExecutor(new ReplyCommand(this));
         this.getCommand("emote").setExecutor(new EmoteCommand(this));
+        this.getCommand("draft").setExecutor(new DraftCommand(this));
         this.getCommand("music").setExecutor(new LobbyMusicCommand(this));
         this.getCommand("indiv").setExecutor(new IndivLeaderCommand(this));
         this.getCommand("modeindiv").setExecutor(new ModeIndivCommand(this));
         this.getCommand("leaderboard").setExecutor(new TeamLeaderCommand(this));
 
 
-        crumbleMaps.put(1,"§b§lSlippery Spleef");
-        crumbleMaps.put(2,"§f§lClassic Spleef");
-        crumbleMaps.put(3,"§c§lNether Spleef");
-        crumbleMaps.put(4,"§a§lEnder Spleef");
-        crumbleMaps.put(5,"§6§lCopper Spleef");
+        crumbleMaps.put(1, "§b§lSlippery Spleef");
+        crumbleMaps.put(2, "§f§lClassic Spleef");
+        crumbleMaps.put(3, "§c§lNether Spleef");
+        crumbleMaps.put(4, "§a§lEnder Spleef");
+        crumbleMaps.put(5, "§6§lCopper Spleef");
 
         crumbleMapModifiers.put(1, new ArrayList<>(List.of("Pickaxe", "Fishing Rods")));
         crumbleMapModifiers.put(2, new ArrayList<>(List.of("Shovel", "Snowballs")));
@@ -709,14 +728,14 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         modeLogos.put("Dimension Dash", "\uD83E\uDD68");
         modeLogos.put("Craftalot", "\ue238");
 
-        teamJump.put("RubyRaiders", new int[] { 247, -19, 659 } );
-        teamJump.put("AmberAmbushers", new int[] { 282, -19, 659 });
-        teamJump.put("TopazTroopers", new int[] { 317, -19, 659 });
-        teamJump.put("KyaniteKillers", new int[] { 352, -19, 659 });
-        teamJump.put("DiamondDestroyers", new int[] { 387, -19, 659 });
-        teamJump.put("SapphireSoldiers", new int[] { 422, -19, 659 });
-        teamJump.put("SmithsoniteSlayers", new int[] { 457, -19, 659 });
-        teamJump.put("CrystalCrashers", new int[] { 492, -19, 659 });
+        teamJump.put("RubyRaiders", new int[]{247, -19, 659});
+        teamJump.put("AmberAmbushers", new int[]{282, -19, 659});
+        teamJump.put("TopazTroopers", new int[]{317, -19, 659});
+        teamJump.put("KyaniteKillers", new int[]{352, -19, 659});
+        teamJump.put("DiamondDestroyers", new int[]{387, -19, 659});
+        teamJump.put("SapphireSoldiers", new int[]{422, -19, 659});
+        teamJump.put("SmithsoniteSlayers", new int[]{457, -19, 659});
+        teamJump.put("CrystalCrashers", new int[]{492, -19, 659});
 
         teamNamesFormatted.put("RubyRaiders", "Ruby Raiders");
         teamNamesFormatted.put("AmberAmbushers", "Amber Ambushers");
@@ -825,12 +844,16 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         TiltifyConfig.get().options().copyDefaults(true);
         TiltifyConfig.save();
 
+        ReadyStatsConfig.setup();
+        ReadyStatsConfig.get().options().copyDefaults(true);
+        ReadyStatsConfig.save();
+
         String clientId = TiltifyConfig.get().getString("client-id");
         String clientSecret = TiltifyConfig.get().getString("client-secret");
         String campaignId = TiltifyConfig.get().getString("campaign-id");
         long pollInterval = TiltifyConfig.get().getLong("poll-interval-seconds", 60);
 
-        stats = new TiltifyChecker (
+        stats = new TiltifyChecker(
                 clientId,
                 clientSecret,
                 campaignId
@@ -838,7 +861,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
 
         long ticks = pollInterval * 20L;
         getServer().getScheduler().runTaskTimerAsynchronously(this, () -> {
-            if(currentMode.equals("Lobby")){
+            if (currentMode.equals("Lobby")) {
                 bossBarBgTest();
             }
             try {
@@ -913,19 +936,19 @@ public final class Showdown2 extends JavaPlugin implements Listener {
             display.remove();
         }
 
-        for(ItemDisplay wall : mapWalls.keySet()){
+        for (ItemDisplay wall : mapWalls.keySet()) {
             wall.remove();
         }
 
-        for(TextDisplay txt : wallTexts.values()){
+        for (TextDisplay txt : wallTexts.values()) {
             txt.remove();
         }
 
-        for(TextDisplay txt : wallPushersTexts.values()){
+        for (TextDisplay txt : wallPushersTexts.values()) {
             txt.remove();
         }
 
-        for(ItemBox ib : itemBoxes){
+        for (ItemBox ib : itemBoxes) {
             ib.despawn();
         }
 
@@ -943,10 +966,10 @@ public final class Showdown2 extends JavaPlugin implements Listener {
     public void onPlayerLeave(PlayerQuitEvent e) {
         Player player = e.getPlayer();
         e.setQuitMessage("""
-                    §f
-                    §7  [§c§l-§7] §c§l""" + player.getName() + """
-                    §f
-                    """);
+                §f
+                §7  [§c§l-§7] §c§l""" + player.getName() + """
+                §f
+                """);
         String name = player.getName();
 
         Player p = e.getPlayer();
@@ -964,7 +987,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         List<BossBar> bars = bossBars.remove(e.getPlayer().getName());
         if (bars != null) bars.forEach(BossBar::removeAll);
 
-        if(currentMode.equals("Slime Golf")){
+        if (currentMode.equals("Slime Golf")) {
             List<Entity> passengers = new ArrayList<>(player.getPassengers());
 
             for (Entity passenger : passengers) {
@@ -1015,7 +1038,9 @@ public final class Showdown2 extends JavaPlugin implements Listener {
 
     @EventHandler
     public void onPlayerJoin(PlayerJoinEvent e) {
-        e.getPlayer().sendTitle("§7§oLoading...", "", 0, 10, 0);
+        if(currentMode.equals("Lobby")) {
+            Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "execute as " + e.getPlayer().getName() + " run function loading:start");
+        }
 
         Player joinedPlayer = e.getPlayer();
         EventPlayer ep = plugin.eventPlayers.get(joinedPlayer.getUniqueId());
@@ -1026,10 +1051,9 @@ public final class Showdown2 extends JavaPlugin implements Listener {
 
         String name = e.getPlayer().getName();
 
-        if(name.equals("Chazzagram")){
+        if (name.equals("Chazzagram")) {
             messagePlayer(e.getPlayer(), "DB Connection: " + mongoManager.isDbConnected());
         }
-
 
 
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
@@ -1040,13 +1064,13 @@ public final class Showdown2 extends JavaPlugin implements Listener {
 
         bossBarBgTest();
 
-        if(!firstJoinList.contains(name)){
+        if (!firstJoinList.contains(name)) {
             Location spawnLocation = new Location(Bukkit.getWorld("build"), 154.5, 142, 586.5, 12, 0);
             e.getPlayer().teleport(spawnLocation);
             firstJoinList.add(name);
         }
 
-        switch(currentMode){
+        switch (currentMode) {
             case "Craftalot":
             case "Bridge Builders":
             case "Colour Dash":
@@ -1055,13 +1079,20 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                 e.getPlayer().setGameMode(GameMode.ADVENTURE);
         }
 
-        if(plugin.ghostManager.getGhostPlayers().contains(name)){
+        if (plugin.ghostManager.getGhostPlayers().contains(name)) {
             e.getPlayer().setGameMode(GameMode.ADVENTURE);
-            e.getPlayer().setAllowFlight(true);
-            e.getPlayer().setFlying(true);
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                e.getPlayer().setAllowFlight(true);
+                e.getPlayer().setFlying(true);
+            }, 1L);
+            for(Player p : Bukkit.getOnlinePlayers()){
+                if(!plugin.ghostManager.getGhostPlayers().contains(p.getName())) {
+                    p.hidePlayer(plugin, e.getPlayer());
+                }
+            }
         }
 
-        if(Objects.equals(currentMode, "Lobby")) {
+        if (Objects.equals(currentMode, "Lobby")) {
             Player p = e.getPlayer();
             for (Player p2 : Bukkit.getOnlinePlayers()) {
                 p.showPlayer(plugin, p2);
@@ -1095,14 +1126,14 @@ public final class Showdown2 extends JavaPlugin implements Listener {
 //            }
 //        }
 
-        if(PlayerInfoConfig.get().getConfigurationSection("players") == null){
+        if (PlayerInfoConfig.get().getConfigurationSection("players") == null) {
             PlayerInfoConfig.get().set("players." + e.getPlayer().getName() + ".bestgame", "N/A");
             PlayerInfoConfig.get().set("players." + e.getPlayer().getName() + ".bestgameplacement", 32);
             PlayerInfoConfig.get().set("players." + e.getPlayer().getName() + ".kills", 0);
             PlayerInfoConfig.get().set("players." + e.getPlayer().getName() + ".bestreadycheck", 32);
             PlayerInfoConfig.get().set("players." + e.getPlayer().getName() + ".highestplacement", 32);
             PlayerInfoConfig.save();
-        } else if (!PlayerInfoConfig.get().getConfigurationSection("players").getKeys(false).contains(e.getPlayer().getName())){
+        } else if (!PlayerInfoConfig.get().getConfigurationSection("players").getKeys(false).contains(e.getPlayer().getName())) {
             PlayerInfoConfig.get().set("players." + e.getPlayer().getName() + ".bestgame", "N/A");
             PlayerInfoConfig.get().set("players." + e.getPlayer().getName() + ".bestgameplacement", 32);
             PlayerInfoConfig.get().set("players." + e.getPlayer().getName() + ".kills", 0);
@@ -1113,14 +1144,14 @@ public final class Showdown2 extends JavaPlugin implements Listener {
 
         boolean playerFound = false;
         Player p = e.getPlayer();
-        for(String player : PlayerConfig.get().getConfigurationSection("players").getKeys(false)){
-            if(p.getName().equals(player)){
+        for (String player : PlayerConfig.get().getConfigurationSection("players").getKeys(false)) {
+            if (p.getName().equals(player)) {
                 playerFound = true;
                 break;
             }
         }
-        if(!playerFound){
-            if(!SpectatorConfig.get().getStringList("spectators").isEmpty()) {
+        if (!playerFound) {
+            if (!SpectatorConfig.get().getStringList("spectators").isEmpty()) {
                 for (String player : SpectatorConfig.get().getConfigurationSection("spectators").getKeys(false)) {
                     if (p.getName().equals(player)) {
                         playerFound = true;
@@ -1128,7 +1159,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                     }
                 }
             }
-            if(!playerFound){
+            if (!playerFound) {
                 SpectatorConfig.get().set("spectators." + p.getName() + ".points", 0);
                 SpectatorConfig.save();
             }
@@ -1136,10 +1167,10 @@ public final class Showdown2 extends JavaPlugin implements Listener {
 
         Player player = e.getPlayer();
         e.setJoinMessage("""
-                    §f
-                    §7  [§a§l+§7] §a§l""" + player.getName() + """
-                    §f
-                    """);
+                §f
+                §7  [§a§l+§7] §a§l""" + player.getName() + """
+                §f
+                """);
 
         gameLeaveChecker.joinedGame(player);
 
@@ -1150,84 +1181,84 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         return plugin;
     }
 
-    public void messageConsole(String message){
+    public void messageConsole(String message) {
         System.out.println("[ME24] " + message);
     }
 
-    public void messagePlayer(Player p, String message){
+    public void messagePlayer(Player p, String message) {
         p.sendMessage("§8" + message);
     }
 
-    public void sendAnnouncement(String message){
-        for(Player p : Bukkit.getOnlinePlayers()){
+    public void sendAnnouncement(String message) {
+        for (Player p : Bukkit.getOnlinePlayers()) {
             p.sendMessage("""
-                                🔗
-                                §8
-                                §e §e""" + message + """
-                                §8
-                                """);
+                    🔗
+                    §8
+                    §e §e""" + message + """
+                    §8
+                    """);
         }
     }
 
     //    Point multiplier.
-    public int multiplyPoints(int points){
+    public int multiplyPoints(int points) {
         return round(points * multiplier);
     }
 
     //    Awarding points.
-    public void earnPoints(String player, int points, boolean individual){
+    public void earnPoints(String player, int points, boolean individual) {
         String playerTeam = PlayerConfig.get().getString("players." + player + ".team");
         int currentTeamPoints = TeamsConfig.get().getInt("teams." + playerTeam + ".points");
-        TeamsConfig.get().set("teams." + playerTeam + ".points", currentTeamPoints+multiplyPoints(points));
+        TeamsConfig.get().set("teams." + playerTeam + ".points", currentTeamPoints + multiplyPoints(points));
         TeamsConfig.save();
 
-        if(Bukkit.getPlayer(player) != null) {
+        if (Bukkit.getPlayer(player) != null) {
             Player p = Bukkit.getPlayer(player);
             p.playSound(p.getLocation(), Sound.ENTITY_DOLPHIN_HURT, 10, 1F);
         }
 
-        if(!Objects.equals(currentMode, "Presents")) {
+        if (!Objects.equals(currentMode, "Presents")) {
             modeTeamPoints.put(playerTeam, modeTeamPoints.get(playerTeam) + multiplyPoints(points));
             modeTeamFullPoints.put(playerTeam, modeTeamFullPoints.get(playerTeam) + multiplyPoints(points));
         }
 
-        if(individual) {
+        if (individual) {
             int currentPoints = PlayerConfig.get().getInt("players." + player + ".points");
-            PlayerConfig.get().set("players." + player + ".points", currentPoints+points);
+            PlayerConfig.get().set("players." + player + ".points", currentPoints + points);
             PlayerConfig.save();
-            if(!Objects.equals(currentMode, "Presents")) {
+            if (!Objects.equals(currentMode, "Presents")) {
                 modePoints.put(player, modePoints.get(player) + points);
                 modeFullPoints.put(player, modeFullPoints.get(player) + points);
             }
         }
     }
 
-    public void earnTeamPoints(String team, int points){
+    public void earnTeamPoints(String team, int points) {
         int currentTeamPoints = TeamsConfig.get().getInt("teams." + team + ".points");
-        TeamsConfig.get().set("teams." + team + ".points", currentTeamPoints+multiplyPoints(points));
+        TeamsConfig.get().set("teams." + team + ".points", currentTeamPoints + multiplyPoints(points));
         TeamsConfig.save();
 
         modeTeamPoints.put(team, modeTeamPoints.get(team) + multiplyPoints(points));
     }
 
-    public void resetModePoints(){
+    public void resetModePoints() {
         modePoints.clear();
         modeTeamPoints.clear();
 
-        for(String team : TeamsConfig.get().getConfigurationSection("teams").getKeys(false)){
-            for(String player : TeamsConfig.get().getStringList("teams." + team + ".players")){
+        for (String team : TeamsConfig.get().getConfigurationSection("teams").getKeys(false)) {
+            for (String player : TeamsConfig.get().getStringList("teams." + team + ".players")) {
                 modePoints.put(player, 0);
             }
             modeTeamPoints.put(team, 0);
         }
     }
 
-    public void resetModeFullPoints(){
+    public void resetModeFullPoints() {
         modeFullPoints.clear();
         modeTeamFullPoints.clear();
 
-        for(String team : TeamsConfig.get().getConfigurationSection("teams").getKeys(false)){
-            for(String player : TeamsConfig.get().getStringList("teams." + team + ".players")){
+        for (String team : TeamsConfig.get().getConfigurationSection("teams").getKeys(false)) {
+            for (String player : TeamsConfig.get().getStringList("teams." + team + ".players")) {
                 modeFullPoints.put(player, 0);
             }
             modeTeamFullPoints.put(team, 0);
@@ -1235,10 +1266,10 @@ public final class Showdown2 extends JavaPlugin implements Listener {
     }
 
     //    Get all players
-    public List<Player> getPlayers(){
+    public List<Player> getPlayers() {
         List<Player> players = new ArrayList<>();
-        for(String key : PlayerConfig.get().getConfigurationSection("players").getKeys(false)){
-            if(Bukkit.getServer().getPlayer(key) != null) {
+        for (String key : PlayerConfig.get().getConfigurationSection("players").getKeys(false)) {
+            if (Bukkit.getServer().getPlayer(key) != null) {
                 players.add(Bukkit.getPlayer(key));
             }
         }
@@ -1246,10 +1277,10 @@ public final class Showdown2 extends JavaPlugin implements Listener {
     }
 
     //    Get all spectators
-    public List<Player> getSpectators(){
+    public List<Player> getSpectators() {
         List<Player> spectators = new ArrayList<>();
-        for(String spectator : SpectatorConfig.get().getConfigurationSection("spectators").getKeys(false)){
-            if(Bukkit.getServer().getPlayer(spectator) != null) {
+        for (String spectator : SpectatorConfig.get().getConfigurationSection("spectators").getKeys(false)) {
+            if (Bukkit.getServer().getPlayer(spectator) != null) {
                 spectators.add(Bukkit.getPlayer(spectator));
             }
         }
@@ -1257,13 +1288,14 @@ public final class Showdown2 extends JavaPlugin implements Listener {
     }
 
     //    Start a timer
-    public void startLobbyInterval(int seconds){
+    public void startLobbyInterval(int seconds) {
         String name = "break";
         BukkitTask task = new BukkitRunnable() {
             int timeLeft = seconds;
+
             @Override
             public void run() {
-                if(runningTimers.containsKey(name)) {
+                if (runningTimers.containsKey(name)) {
                     if (!pausedTimers.contains(name)) {
                         timeLeft--;
                         runningTimers.get(name).setValue(timeLeft);
@@ -1286,12 +1318,13 @@ public final class Showdown2 extends JavaPlugin implements Listener {
     }
 
     //    Start a timer
-    public void startTimer(int seconds, String name){
+    public void startTimer(int seconds, String name) {
         BukkitTask task = new BukkitRunnable() {
             int timeLeft = seconds;
+
             @Override
             public void run() {
-                if(runningTimers.containsKey(name)) {
+                if (runningTimers.containsKey(name)) {
                     if (!pausedTimers.contains(name)) {
                         timeLeft--;
                         runningTimers.get(name).setValue(timeLeft);
@@ -1303,14 +1336,14 @@ public final class Showdown2 extends JavaPlugin implements Listener {
 //                            }
 //                        }
 
-                        if((name.equals("craftalot"))){
-                            for(Player p : getPlayers()){
+                        if ((name.equals("craftalot"))) {
+                            for (Player p : getPlayers()) {
                                 p.spigot().sendMessage(ChatMessageType.ACTION_BAR, TextComponent.fromLegacy(getPlayerCraftlist(p.getName())));
                             }
                         }
-                        if(currentMode.equals("Push Point")){
-                            if(timeLeft <= 15 && timeLeft > 5){
-                                for(Player player : Bukkit.getOnlinePlayers()){
+                        if (currentMode.equals("Push Point")) {
+                            if (timeLeft <= 15 && timeLeft > 5) {
+                                for (Player player : Bukkit.getOnlinePlayers()) {
                                     player.sendMessage("§c§lFACTORY OVERLOAD §fin §c" + (timeLeft - 5) + " §fseconds..");
                                 }
                                 playSoundAll(Sound.BLOCK_NOTE_BLOCK_PLING, 1F);
@@ -1320,17 +1353,17 @@ public final class Showdown2 extends JavaPlugin implements Listener {
 //                                    player.spigot().sendMessage(ChatMessageType.ACTION_BAR, TextComponent.fromLegacy("§6⚠ Head back to the §6§uSafe Zone§6 at base! ⚠"));
 //                                }
 //                            }
-                            switch(timeLeft){
+                            switch (timeLeft) {
                                 case 35:
-                                    for(Player player : Bukkit.getOnlinePlayers()){
+                                    for (Player player : Bukkit.getOnlinePlayers()) {
                                         player.sendTitle("§c§lFACTORY OVERLOAD", "in 30 seconds..", 0, 20, 0);
                                         messagePlayer(player, """
-                                            §8
-                                            §8
-                                            §7[§a!§7] §a§lFINAL PUSH ACTIVATED!
-                                            §fWall speed is increased!
-                                            §8
-                                            """);
+                                                §8
+                                                §8
+                                                §7[§a!§7] §a§lFINAL PUSH ACTIVATED!
+                                                §fWall speed is increased!
+                                                §8
+                                                """);
                                     }
                                     finalPush = true;
                                     targetTime = 5;
@@ -1338,7 +1371,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
 //                                    playSoundAll(Sound.ENTITY_ENDER_DRAGON_DEATH, 1F);
                                     break;
                                 case 20:
-                                    for(Player player : Bukkit.getOnlinePlayers()){
+                                    for (Player player : Bukkit.getOnlinePlayers()) {
                                         player.sendTitle("§c§lFACTORY OVERLOAD", "in 15 seconds..", 0, 40, 0);
                                     }
                                     playSoundAll(Sound.BLOCK_ANVIL_FALL, 1F);
@@ -1346,10 +1379,10 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 case 5:
                                     playSoundAll(Sound.BLOCK_ANVIL_FALL, 1F);
                                     List<Player> escapedPlayers = new ArrayList<>();
-                                    for(List<Player> players : ppEscapedPlayers.values()) {
+                                    for (List<Player> players : ppEscapedPlayers.values()) {
                                         escapedPlayers.addAll(players);
                                     }
-                                    for(Player p : getPlayers()){
+                                    for (Player p : getPlayers()) {
                                         p.setGameMode(GameMode.SPECTATOR);
                                         p.closeInventory();
                                         p.sendTitle("§c§lFACTORY OVERLOADED", "§f§oCalculating Percentages!", 0, 40, 20);
@@ -1361,18 +1394,20 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                     break;
                             }
                         }
-                        if(currentMode.equals("Survival Games")){
+                        if (currentMode.equals("Survival Games")) {
                             for (Player player : getPlayers()) {
-                                if(player.getGameMode().equals(GameMode.SPECTATOR)) { continue; }
+                                if (player.getGameMode().equals(GameMode.SPECTATOR)) {
+                                    continue;
+                                }
                                 List<Player> playersInCircle = getPlayersInCircle2D(sgCenter, currentBorderRadius);
-                                if(!playersInCircle.contains(player) && player.getHealth()-1 > 0) {
+                                if (!playersInCircle.contains(player) && player.getHealth() - 1 > 0) {
                                     player.spigot().sendMessage(ChatMessageType.ACTION_BAR, TextComponent.fromLegacy("\uD83D\uDE21"));
                                     player.damage(1.0);
-                                } else if (!playersInCircle.contains(player) && player.getHealth()-1 <= 0){
-                                    if(!Objects.equals(plugin.lastHitPlayer.get(player.getName()), "")){
+                                } else if (!playersInCircle.contains(player) && player.getHealth() - 1 <= 0) {
+                                    if (!Objects.equals(plugin.lastHitPlayer.get(player.getName()), "")) {
                                         Player killer = Bukkit.getPlayer(lastHitPlayer.get(player.getName()));
                                         Player victim = player;
-                                        Bukkit.getWorld("build").spawnParticle(Particle.RAID_OMEN, victim.getLocation().clone().add(0,1,0), 20, 0.2, 0.5, 0.2, 0);
+                                        Bukkit.getWorld("build").spawnParticle(Particle.RAID_OMEN, victim.getLocation().clone().add(0, 1, 0), 20, 0.2, 0.5, 0.2, 0);
                                         killer.playSound(killer.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 10, 2);
                                         plugin.messagePlayer(victim, "§c\uD83D\uDC80 §7| §cYou died to " + plugin.getPlayerDisplayName(killer.getName()));
                                         victim.sendTitle("§c§lYOU DIED.", "", 0, 40, 10);
@@ -1397,9 +1432,13 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                         for (Player p : Bukkit.getOnlinePlayers()) {
                                             if (!p.getGameMode().equals(GameMode.SPECTATOR) && !p.getName().equals(killer.getName()) && PlayerConfig.get().getConfigurationSection("players").getKeys(false).contains(p.getName())) {
                                                 int survivalPoints;
-                                                if(plugin.deadPlayers.size() > 20) { survivalPoints = 5; }
-                                                else if (plugin.deadPlayers.size() > 10) { survivalPoints = 7; }
-                                                else { survivalPoints = 10; }
+                                                if (plugin.deadPlayers.size() > 20) {
+                                                    survivalPoints = 5;
+                                                } else if (plugin.deadPlayers.size() > 10) {
+                                                    survivalPoints = 7;
+                                                } else {
+                                                    survivalPoints = 10;
+                                                }
 
                                                 plugin.messagePlayer(p, "§e\uD83D\uDCB0" + survivalPoints + " §7| " + plugin.formatKillMessage(killer.getName(), victim.getName()));
                                                 plugin.earnPoints(p.getName(), survivalPoints, true);
@@ -1461,13 +1500,13 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                         }
 
                                         if (plugin.deadTeams.size() == teamList.size() - 1) {
-                                            for(Player p : plugin.getPlayers()) {
-                                                if(!p.getGameMode().equals(GameMode.SPECTATOR)) {
+                                            for (Player p : plugin.getPlayers()) {
+                                                if (!p.getGameMode().equals(GameMode.SPECTATOR)) {
                                                     plugin.winningTeam = PlayerConfig.get().getString("players." + p.getName() + ".team");
                                                     break;
                                                 }
                                             }
-                                            if(Objects.equals(plugin.winningTeam, "")) {
+                                            if (Objects.equals(plugin.winningTeam, "")) {
                                                 plugin.winningTeam = "NO TEAM";
                                             }
                                             plugin.deadTeams.clear();
@@ -1476,7 +1515,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                         }
                                     } else {
                                         Player victim = player;
-                                        Bukkit.getWorld("build").spawnParticle(Particle.RAID_OMEN, victim.getLocation().clone().add(0,1,0), 20, 0.2, 0.5, 0.2, 0);
+                                        Bukkit.getWorld("build").spawnParticle(Particle.RAID_OMEN, victim.getLocation().clone().add(0, 1, 0), 20, 0.2, 0.5, 0.2, 0);
                                         plugin.messagePlayer(victim, "§c\uD83D\uDC80 §7| §cYou died.");
                                         victim.sendTitle("§c§lYOU DIED.", "", 0, 40, 10);
 
@@ -1497,9 +1536,13 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                         for (Player p : Bukkit.getOnlinePlayers()) {
                                             if (!p.getGameMode().equals(GameMode.SPECTATOR) && PlayerConfig.get().getConfigurationSection("players").getKeys(false).contains(p.getName())) {
                                                 int survivalPoints;
-                                                if(plugin.deadPlayers.size() > 20) { survivalPoints = 5; }
-                                                else if (plugin.deadPlayers.size() > 10) { survivalPoints = 7; }
-                                                else { survivalPoints = 10; }
+                                                if (plugin.deadPlayers.size() > 20) {
+                                                    survivalPoints = 5;
+                                                } else if (plugin.deadPlayers.size() > 10) {
+                                                    survivalPoints = 7;
+                                                } else {
+                                                    survivalPoints = 10;
+                                                }
 
                                                 plugin.messagePlayer(p, "§e\uD83D\uDCB0" + survivalPoints + " §7| " + plugin.formatDeathMessage(victim.getName()));
                                                 plugin.earnPoints(p.getName(), survivalPoints, true);
@@ -1561,13 +1604,13 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                         }
 
                                         if (plugin.deadTeams.size() == teamList.size() - 1) {
-                                            for(Player p : plugin.getPlayers()) {
-                                                if(!p.getGameMode().equals(GameMode.SPECTATOR)) {
+                                            for (Player p : plugin.getPlayers()) {
+                                                if (!p.getGameMode().equals(GameMode.SPECTATOR)) {
                                                     plugin.winningTeam = PlayerConfig.get().getString("players." + p.getName() + ".team");
                                                     break;
                                                 }
                                             }
-                                            if(Objects.equals(plugin.winningTeam, "")) {
+                                            if (Objects.equals(plugin.winningTeam, "")) {
                                                 plugin.winningTeam = "NO TEAM";
                                             }
                                             plugin.deadTeams.clear();
@@ -1580,15 +1623,15 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                     player.spigot().sendMessage(ChatMessageType.ACTION_BAR, TextComponent.fromLegacy(""));
                                 }
                             }
-                            if((timeLeft % 2) == 0) {
+                            if ((timeLeft % 2) == 0) {
                                 if (newBorderRadius != currentBorderRadius) {
-                                    currentBorderRadius-=2;
+                                    currentBorderRadius -= 2;
                                 }
                                 spawnCircleParticles(sgCenter, currentBorderRadius, (int) (currentBorderRadius * 1.1));
                             }
                         }
-                        if((currentMode.equals("Slime Golf") && currentRound == 3) || (currentMode.equals("Slime Golf") && incentivesActive.get("Modifiers"))){
-                            switch(timeLeft) {
+                        if ((currentMode.equals("Slime Golf") && currentRound == 3)) {
+                            switch (timeLeft) {
                                 case 270:
                                     targetTime = 180;
                                     thunderStormEvent();
@@ -1602,7 +1645,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                     break;
                             }
                         }
-                        if(currentMode.equals("Push Point") && finaleActive && timeLeft == 0){
+                        if (currentMode.equals("Push Point") && finaleActive && timeLeft == 0) {
 
                             finalePushPointOver();
 
@@ -1640,7 +1683,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                     double dz = loc.getZ() - center.getZ();
                     return (dx * dx + dz * dz) <= (radius * radius);
                 })
-                .collect(Collectors.toList());
+                .collect(toList());
     }
 
     public void spawnCircleParticles(Location center, double radius, int points) {
@@ -1667,8 +1710,8 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         }
     }
 
-    public void startStopwatch(int seconds, String name){
-        if(name.equals("slimegolf")){
+    public void startStopwatch(int seconds, String name) {
+        if (name.equals("slimegolf")) {
             Location textLoc = new Location(Bukkit.getWorld("build"), 727.9, -58, 27.5);
             textDisplay = Bukkit.getWorld("build").spawn(textLoc, TextDisplay.class);
             textDisplay.setText("00:00");
@@ -1687,6 +1730,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
 
         BukkitTask task = new BukkitRunnable() {
             int timeElapsed = 0;
+
             @Override
             public void run() {
                 if (runningTimers.containsKey(name)) {
@@ -1724,39 +1768,43 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         return LocalTime.of(0, time / 60, time % 60).format(DateTimeFormatter.ofPattern("mm:ss"));
     }
 
-    public void pauseEvent(){
+    public String getTimerWordedValue(Integer time) {
+        return (time / 60) + "m " + (time % 60) + "s";
+    }
+
+    public void pauseEvent() {
         for (Player player : getPlayers()) {
             player.sendTitle("", "§e§lEVENT PAUSED.", 0, 12000, 0);
             messagePlayer(player, """
-                        §8
-                        §8
-                        §e§lEVENT PAUSED.
-                        §8
-                        """);
+                    §8
+                    §8
+                    §e§lEVENT PAUSED.
+                    §8
+                    """);
         }
-        if(pausedTimers.isEmpty()) {
+        if (pausedTimers.isEmpty()) {
             pausedTimers.addAll(runningTimers.keySet());
         }
     }
 
-    public void resumeEvent(){
+    public void resumeEvent() {
         for (Player player : getPlayers()) {
             player.sendTitle("", "§a§lEVENT RESUMED.", 0, 40, 0);
             messagePlayer(player, """
-                        §8
-                        §8
-                        §a§lEVENT RESUMED.
-                        §8
-                        """);
+                    §8
+                    §8
+                    §a§lEVENT RESUMED.
+                    §8
+                    """);
         }
-        if(!pausedTimers.isEmpty()) {
+        if (!pausedTimers.isEmpty()) {
             pausedTimers.clear();
         }
     }
 
     //    Stop a timer
-    public void stopTimer(String name){
-        if(runningTimers.containsKey(name)){
+    public void stopTimer(String name) {
+        if (runningTimers.containsKey(name)) {
             runningTimers.get(name).getKey().cancel();
             runningTimers.remove(name);
             messageConsole("Timer cancelled.");
@@ -1767,8 +1815,8 @@ public final class Showdown2 extends JavaPlugin implements Listener {
     }
 
     //    Teleport all players
-    public void teleportPlayers(Location location, int countdown){
-        if(location != null) {
+    public void teleportPlayers(Location location, int countdown) {
+        if (location != null) {
             BukkitTask task = new BukkitRunnable() {
                 int timeLeft = countdown + 1;
                 int timeDeduced;
@@ -1778,7 +1826,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                     if (!pausedTimers.contains("teleporttimer")) {
                         timeLeft--;
                         runningTimers.get("teleporttimer").setValue(timeLeft);
-                        switch(timeLeft){
+                        switch (timeLeft) {
                             case 0:
                                 for (Player player : getPlayers()) {
                                     player.teleport(location);
@@ -1786,16 +1834,14 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 runningTimers.remove("teleporttimer");
                                 cancel();
                                 break;
-                            case 5, 4, 3:
-                                timeDeduced = timeLeft - 2;
+                            case 6, 5, 4:
+                                timeDeduced = timeLeft - 3;
                                 for (Player player : getPlayers()) {
                                     player.sendTitle("", "§6Teleporting in §c" + timeDeduced + "...", 0, 20, 20);
                                 }
                                 break;
-                            case 2:
-                                for (Player player : getPlayers()) {
-                                    player.sendTitle("\uE023", "", 20, 40, 20);
-                                }
+                            case 3:
+                                Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "function loading:start_all");
                                 break;
                         }
                     }
@@ -1810,18 +1856,19 @@ public final class Showdown2 extends JavaPlugin implements Listener {
     }
 
     //    Teleport all players (teleports all players to their team teleports)
-    public void teamTeleport(String location, int countdown){
+    public void teamTeleport(String location, int countdown) {
         BukkitTask task = new BukkitRunnable() {
-            int timeLeft = countdown+1;
+            int timeLeft = countdown + 1;
             int timeDeduced;
+
             @Override
             public void run() {
-                if(!pausedTimers.contains("teleporttimerteam")) {
+                if (!pausedTimers.contains("teleporttimerteam")) {
                     timeLeft--;
                     runningTimers.get("teleporttimerteam").setValue(timeLeft);
-                    switch(timeLeft){
+                    switch (timeLeft) {
                         case 0:
-                            if(location.equals("pushpoint")){
+                            if (location.equals("pushpoint")) {
                                 teleportTeamsToCurrentRound();
                             } else {
                                 for (Player player : getPlayers()) {
@@ -1832,16 +1879,14 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                             runningTimers.remove("teleporttimerteam");
                             cancel();
                             break;
-                        case 5, 4, 3:
-                            timeDeduced = timeLeft - 2;
+                        case 6, 5, 4:
+                            timeDeduced = timeLeft - 3;
                             for (Player player : getPlayers()) {
                                 player.sendTitle("", "§6Teleporting in §c" + timeDeduced + "...", 0, 20, 20);
                             }
                             break;
-                        case 2:
-                            for (Player player : getPlayers()) {
-                                player.sendTitle("\uE023", "", 20, 40, 20);
-                            }
+                        case 3:
+                            Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "function loading:start_all");
                             break;
                     }
                 }
@@ -1852,9 +1897,9 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         runningTimers.put("teleporttimerteam", new AbstractMap.SimpleEntry<>(task, 6));
     }
 
-    public void finaleTeamTeleport(String location, int countdown){
+    public void finaleTeamTeleport(String location, int countdown) {
         BukkitTask task = new BukkitRunnable() {
-            int timeLeft = countdown+1;
+            int timeLeft = countdown + 1;
             int timeDeduced;
             List<String> leaderteams = new ArrayList<>(plugin.sortByValue().keySet());
             String firstTeam = leaderteams.getFirst();
@@ -1862,29 +1907,30 @@ public final class Showdown2 extends JavaPlugin implements Listener {
             List<String> firstPlayers = TeamsConfig.get().getStringList("teams." + firstTeam + ".players");
             List<String> secondPlayers = TeamsConfig.get().getStringList("teams." + secondTeam + ".players");
             World world = Bukkit.getWorld("build");
+
             @Override
             public void run() {
-                if(!pausedTimers.contains("teleporttimerteam")) {
+                if (!pausedTimers.contains("teleporttimerteam")) {
                     timeLeft--;
                     runningTimers.get("teleporttimerteam").setValue(timeLeft);
-                    switch(timeLeft){
+                    switch (timeLeft) {
                         case 0:
-                            for(Player player : getPlayers()) {
-                                if(!firstPlayers.contains(player.getName()) && !secondPlayers.contains(player.getName())) {
+                            for (Player player : getPlayers()) {
+                                if (!firstPlayers.contains(player.getName()) && !secondPlayers.contains(player.getName())) {
                                     Location tplocation = TeleportConfig.get().getLocation("spectators." + location);
                                     player.teleport(tplocation);
                                 }
                             }
-                            for(String player : firstPlayers){
+                            for (String player : firstPlayers) {
                                 Location tplocation = TeleportConfig.get().getLocation("players." + location);
-                                if(Bukkit.getPlayer(player) != null){
+                                if (Bukkit.getPlayer(player) != null) {
                                     Player p = Bukkit.getPlayer(player);
                                     p.teleport(tplocation);
                                 }
                             }
-                            for(String player : secondPlayers){
+                            for (String player : secondPlayers) {
                                 Location tplocation = TeleportConfig.get().getLocation("players." + location);
-                                if(Bukkit.getPlayer(player) != null){
+                                if (Bukkit.getPlayer(player) != null) {
                                     Player p = Bukkit.getPlayer(player);
                                     p.teleport(tplocation);
                                 }
@@ -1912,9 +1958,9 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         runningTimers.put("teleporttimerteam", new AbstractMap.SimpleEntry<>(task, 6));
     }
 
-    public void finaleTeamTeleportSeparate(String location, int countdown){
+    public void finaleTeamTeleportSeparate(String location, int countdown) {
         BukkitTask task = new BukkitRunnable() {
-            int timeLeft = countdown+1;
+            int timeLeft = countdown + 1;
             int timeDeduced;
             List<String> leaderteams = new ArrayList<>(plugin.sortByValue().keySet());
             String firstTeam = leaderteams.getFirst();
@@ -1922,29 +1968,30 @@ public final class Showdown2 extends JavaPlugin implements Listener {
             List<String> firstPlayers = TeamsConfig.get().getStringList("teams." + firstTeam + ".players");
             List<String> secondPlayers = TeamsConfig.get().getStringList("teams." + secondTeam + ".players");
             World world = Bukkit.getWorld("build");
+
             @Override
             public void run() {
-                if(!pausedTimers.contains("teleporttimerteam")) {
+                if (!pausedTimers.contains("teleporttimerteam")) {
                     timeLeft--;
                     runningTimers.get("teleporttimerteam").setValue(timeLeft);
-                    switch(timeLeft){
+                    switch (timeLeft) {
                         case 0:
-                            for(Player player : getPlayers()) {
-                                if(!firstPlayers.contains(player.getName()) && !secondPlayers.contains(player.getName())) {
+                            for (Player player : getPlayers()) {
+                                if (!firstPlayers.contains(player.getName()) && !secondPlayers.contains(player.getName())) {
                                     Location tplocation = TeleportConfig.get().getLocation("spectators." + location);
                                     player.teleport(tplocation);
                                 }
                             }
-                            for(String player : firstPlayers){
+                            for (String player : firstPlayers) {
                                 Location tplocation = TeleportConfig.get().getLocation("players." + location + "1");
-                                if(Bukkit.getPlayer(player) != null){
+                                if (Bukkit.getPlayer(player) != null) {
                                     Player p = Bukkit.getPlayer(player);
                                     p.teleport(tplocation);
                                 }
                             }
-                            for(String player : secondPlayers){
+                            for (String player : secondPlayers) {
                                 Location tplocation = TeleportConfig.get().getLocation("players." + location + "2");
-                                if(Bukkit.getPlayer(player) != null){
+                                if (Bukkit.getPlayer(player) != null) {
                                     Player p = Bukkit.getPlayer(player);
                                     p.teleport(tplocation);
                                 }
@@ -1973,12 +2020,13 @@ public final class Showdown2 extends JavaPlugin implements Listener {
     }
 
     //    Teleports all spectators
-    public void teleportSpectators(Location location, int countdown){
+    public void teleportSpectators(Location location, int countdown) {
         BukkitTask task = new BukkitRunnable() {
-            int timeLeft = countdown+1;
+            int timeLeft = countdown + 1;
+
             @Override
             public void run() {
-                if(!pausedTimers.contains("teleporttimerspec")) {
+                if (!pausedTimers.contains("teleporttimerspec")) {
                     timeLeft--;
                     runningTimers.get("teleporttimerspec").setValue(timeLeft);
                     if (timeLeft == 0) {
@@ -1997,10 +2045,10 @@ public final class Showdown2 extends JavaPlugin implements Listener {
 
         }.runTaskTimer(this, 0L, 20L);
 
-        runningTimers.put("teleporttimerspec", new AbstractMap.SimpleEntry<>(task, countdown+1));
+        runningTimers.put("teleporttimerspec", new AbstractMap.SimpleEntry<>(task, countdown + 1));
     }
 
-    public String getTeamDisplayName(String team){
+    public String getTeamDisplayName(String team) {
 
         return "§r" + TeamsConfig.get().getString("teams." + team + ".icon") + TeamsConfig.get().getString("teams." + team + ".colour") + "§l" + team;
     }
@@ -2030,13 +2078,22 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         }
     }
 
-    public void clearInventories(){
+    public String getSpigotDisplayName(String player) {
+        if (PlayerConfig.get().getConfigurationSection("players").contains(player)) {
+            String team = PlayerConfig.get().getString("players." + player + ".team");
+            return "§r" + TeamsConfig.get().getString("teams." + team + ".icon") + teamGlowColors.get(team) + player;
+        } else {
+            return "§7§l\uD83D\uDD27§7" + player;
+        }
+    }
+
+    public void clearInventories() {
         PlayerInventory inv;
         ItemStack air = new ItemStack(Material.AIR);
         ItemStack[] armour = new ItemStack[]{
                 air, air, air, air
         };
-        for(Player player : getPlayers()){
+        for (Player player : getPlayers()) {
             inv = player.getInventory();
             inv.clear();
             inv.setArmorContents(armour);
@@ -2095,18 +2152,18 @@ public final class Showdown2 extends JavaPlugin implements Listener {
     }
 
 
-    public void startSlimeGolf(){
+    public void startSlimeGolf() {
         pvpArenaManager.disablePvPArena();
         multiplier = GameOrderConfig.get().getDouble("multiplier");
         fillVotingSpace(3);
         musicManager.stopMusicAll();
         plugin.shopAllowed = false;
         clearInventories();
-        if(currentRound == 1){
+        if (currentRound == 1) {
             setPreviousPlacements();
             resetModeFullPoints();
         }
-        if(currentRound == 1) {
+        if (currentRound == 1) {
             targetTime = 0;
             timerLabel = "Game Explanation:";
         } else {
@@ -2115,15 +2172,16 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         }
         BukkitTask task = new BukkitRunnable() {
             int timeLeft = 61;
+
             @Override
             public void run() {
-                if(!pausedTimers.contains("slimegolfstart")) {
+                if (!pausedTimers.contains("slimegolfstart")) {
                     timeLeft--;
                     runningTimers.get("slimegolfstart").setValue(timeLeft);
                     bossBarBgTest();
                     switch (timeLeft) {
                         case 60:
-                            if(currentRound == 1) {
+                            if (currentRound == 1) {
                                 teamTeleport("slimegolf", 5);
                                 teleportSpectators(TeleportConfig.get().getLocation("spectators.slimegolf"), 5);
                             } else {
@@ -2143,22 +2201,22 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                             currentMode = "Slime Golf";
                             addToGameOrder(currentMode);
                             for (Player player : getPlayers()) {
-                                if(currentRound == 1) {
+                                if (currentRound == 1) {
                                     ItemStack pumpkin = new ItemStack(Material.CARVED_PUMPKIN);
                                     player.getInventory().clear();
                                     player.getInventory().setHelmet(pumpkin);
                                 }
                                 ghostManager.removeGhostPlayer(player.getName());
                             }
-                            if(currentRound > 1){
+                            if (currentRound > 1) {
                                 timeLeft = 26;
                             }
-                            if(currentRound == 1) {
+                            if (currentRound == 1) {
                                 startCustomPan("slime1");
                             }
                             break;
                         case 52:
-                            if(currentRound == 1) {
+                            if (currentRound == 1) {
                                 for (Player player : Bukkit.getOnlinePlayers()) {
                                     player.sendTitle("\uE172", "", 20, 60, 20);
                                 }
@@ -2171,7 +2229,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
 
                             break;
                         case 41:
-                            if(currentRound == 1) {
+                            if (currentRound == 1) {
                                 startCustomPan("slime2");
                             }
                             break;
@@ -2180,25 +2238,25 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                             sendGameInfo("§eɢᴀᴍᴇ ɪɴғᴏ", "Use your §aPutter §fto fling your sulfur cube across the course! Each of your team will be given a putter! §cLeft click §fthe Sulfur Cube to pick it up. Hold §cright-click §fto charge your putter, the longer you hold the farther you go!");
                             break;
                         case 27:
-                            if(currentRound == 1) {
+                            if (currentRound == 1) {
                                 startCustomPan("slime3");
                             }
                             break;
                         case 25:
-                            if(currentRound == 2) {
+                            if (currentRound == 2) {
                                 playSoundAll(Sound.ENTITY_ALLAY_AMBIENT_WITHOUT_ITEM, 1);
                                 sendGameInfo("§a§lSlime Golf §c§lRound 2", "Time for a change of scenery...");
                             }
-                            if(currentRound == 3) {
+                            if (currentRound == 3) {
                                 playSoundAll(Sound.ENTITY_ALLAY_AMBIENT_WITHOUT_ITEM, 1);
                                 sendGameInfo("§a§lSlime Golf §c§lRound 2!", "This is the §b§lMODIFIER ROUND§f, so watch out because anything can happen! Get your sulfur cube in the hole as fast as you can...");
                             }
                             break;
                         case 13:
-                            if(currentRound == 1) {
+                            if (currentRound == 1) {
                                 teamTeleport("slimegolf", 0);
                                 teleportSpectators(TeleportConfig.get().getLocation("spectators.slimegolf"), 0);
-                                for(Player player : getPlayers()){
+                                for (Player player : getPlayers()) {
                                     ItemStack air = new ItemStack(Material.AIR);
                                     player.getInventory().clear();
                                     player.getInventory().setHelmet(air);
@@ -2233,7 +2291,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                             }
                             break;
                         case 10:
-                            if(currentRound > 1){
+                            if (currentRound > 1) {
                                 targetTime = 0;
                                 timerLabel = "Game Starting:";
                             }
@@ -2250,16 +2308,16 @@ public final class Showdown2 extends JavaPlugin implements Listener {
 //                            }
                             break;
                         case 5, 4, 3, 2, 1:
-                            playSoundAll(Sound.BLOCK_NOTE_BLOCK_BIT, 0.3F*(6-timeLeft));
+                            playSoundAll(Sound.BLOCK_NOTE_BLOCK_BIT, 0.3F * (6 - timeLeft));
                             for (Player player : Bukkit.getOnlinePlayers()) {
                                 player.sendTitle("§c§l▶ " + timeLeft + " ◀", "", 0, 20, 20);
                             }
                             break;
                         case 0:
-                            for(SulfurGolfQueue golfQueue : golfQueues.values()){
+                            for (SulfurGolfQueue golfQueue : golfQueues.values()) {
                                 golfQueue.startQueue();
                             }
-                            if(currentRound == 1) {
+                            if (currentRound == 1) {
                                 for (int[] slimeCmdCoord : slimeCmdCoords) {
                                     for (int i = 0; i <= 1540; i += 220) {
                                         Bukkit.getWorld("build").getBlockAt(slimeCmdCoord[0], slimeCmdCoord[1], slimeCmdCoord[2] + i).setType(Material.REDSTONE_BLOCK);
@@ -2272,10 +2330,15 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                     }
                                 }
                             }
+
+                            for (String player : PlayerConfig.get().getConfigurationSection("players").getKeys(false)) {
+                                gameRecaps.put(player, new SlimeGolfRecap(plugin, player));
+                            }
+
                             int index = 0;
-                            if(currentRound == 1) {
+                            if (currentRound == 1) {
                                 Location slimeCoords = new Location(Bukkit.getWorld("build"), 809, 59, 1369);
-                                for(int z = 1369; z <= 2909; z+=220){
+                                for (int z = 1369; z <= 2909; z += 220) {
                                     slimeCoords.setZ(z);
                                     SulfurCube newSlime = (SulfurCube) Bukkit.getWorld("build").spawnEntity(slimeCoords, EntityType.SULFUR_CUBE);
 //                                    Slime newSlime = (Slime) Bukkit.getWorld("build").spawnEntity(slimeCoords, EntityType.SLIME);
@@ -2302,7 +2365,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
 
                             } else {
                                 Location slimeCoords = new Location(Bukkit.getWorld("build"), 847, 77, 3180);
-                                for(int z = 3180; z <= 4272; z+=156){
+                                for (int z = 3180; z <= 4272; z += 156) {
                                     slimeCoords.setZ(z);
                                     SulfurCube newSlime = (SulfurCube) Bukkit.getWorld("build").spawnEntity(slimeCoords, EntityType.SULFUR_CUBE);
 //                                    Slime newSlime = (Slime) Bukkit.getWorld("build").spawnEntity(slimeCoords, EntityType.SLIME);
@@ -2329,7 +2392,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                             }
 
                             int teamIndex = 0;
-                            for(String team : TeamsConfig.get().getConfigurationSection("teams").getKeys(false)){
+                            for (String team : TeamsConfig.get().getConfigurationSection("teams").getKeys(false)) {
                                 golfTeamCubes.put(team, slimeGolfSlime.get(teamIndex));
 //                                if(TeamsConfig.get().getStringList("teams." + team + ".players").isEmpty()) continue;
 //                                List<String> teamPlayers = TeamsConfig.get().getStringList("teams." + team + ".players");
@@ -2356,7 +2419,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 player.addPotionEffect(PotionEffect);
                                 player.sendTitle("§a§l▶ GO! ◀", "", 0, 40, 0);
                             }
-                            if(currentRound == 3){
+                            if (currentRound == 3) {
                                 targetTime = 270;
                                 timerLabel = "Next Modifier:";
                             } else {
@@ -2401,7 +2464,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
     }
 
 
-    public void startSlimeGolfFinale(){
+    public void startSlimeGolfFinale() {
 
         setupSlimeTeam();
         setPreviousPlacements();
@@ -2412,14 +2475,15 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         List<String> secondPlayers = TeamsConfig.get().getStringList("teams." + secondTeam + ".players");
         plugin.shopAllowed = false;
         clearInventories();
-        if(currentRound == 1){
+        if (currentRound == 1) {
             resetModeFullPoints();
         }
         BukkitTask task = new BukkitRunnable() {
             int timeLeft = 41;
+
             @Override
             public void run() {
-                if(!pausedTimers.contains("slimegolfstart")) {
+                if (!pausedTimers.contains("slimegolfstart")) {
                     timeLeft--;
                     runningTimers.get("slimegolfstart").setValue(timeLeft);
                     bossBarBgTest();
@@ -2439,14 +2503,14 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 throw new RuntimeException(e);
                             }
 
-                            for(Player p : getPlayers()){
-                                if(!secondPlayers.contains(p.getName()) && !firstPlayers.contains(p.getName())){
+                            for (Player p : getPlayers()) {
+                                if (!secondPlayers.contains(p.getName()) && !firstPlayers.contains(p.getName())) {
                                     ghostManager.addGhostPlayer(p.getName());
                                 }
                             }
 
                             for (Player player : getPlayers()) {
-                                if(firstPlayers.contains(player.getName()) || secondPlayers.contains(player.getName())) {
+                                if (firstPlayers.contains(player.getName()) || secondPlayers.contains(player.getName())) {
                                     PotionEffect PotionEffect = new PotionEffect(PotionEffectType.SLOW_FALLING, 90, 1, false, false);
                                     player.addPotionEffect(PotionEffect);
                                     player.setGameMode(GameMode.SURVIVAL);
@@ -2504,12 +2568,12 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                             arrowmeta.setDisplayName("§f§lARROW!");
                             arrow.setItemMeta(arrowmeta);
                             for (Player player : getPlayers()) {
-                                if(secondPlayers.contains(player.getName()) || firstPlayers.contains(player.getName())) {
+                                if (secondPlayers.contains(player.getName()) || firstPlayers.contains(player.getName())) {
                                     player.getInventory().setItem(35, arrow);
                                     player.getInventory().addItem(stack);
                                 }
                             }
-                            for(Player p : Bukkit.getOnlinePlayers()){
+                            for (Player p : Bukkit.getOnlinePlayers()) {
                                 messagePlayer(p, """
                                         §8
                                         §8
@@ -2519,9 +2583,9 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                             }
 
                             Player playerTeam1, playerTeam2;
-                            for(String player : firstPlayers){
-                                for(String player2 : secondPlayers){
-                                    if(Bukkit.getPlayer(player) != null && Bukkit.getPlayer(player2) != null){
+                            for (String player : firstPlayers) {
+                                for (String player2 : secondPlayers) {
+                                    if (Bukkit.getPlayer(player) != null && Bukkit.getPlayer(player2) != null) {
                                         playerTeam1 = Bukkit.getPlayer(player);
                                         playerTeam2 = Bukkit.getPlayer(player2);
                                         playerTeam1.hidePlayer(plugin, playerTeam2);
@@ -2531,7 +2595,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                             }
                             break;
                         case 5, 4, 3, 2, 1:
-                            playSoundAll(Sound.BLOCK_NOTE_BLOCK_BIT, 0.3F*(6-timeLeft));
+                            playSoundAll(Sound.BLOCK_NOTE_BLOCK_BIT, 0.3F * (6 - timeLeft));
                             for (Player player : Bukkit.getOnlinePlayers()) {
                                 player.sendTitle("§c§l▶ " + timeLeft + " ◀", "", 0, 20, 20);
                             }
@@ -2543,13 +2607,13 @@ public final class Showdown2 extends JavaPlugin implements Listener {
 
 //                            Slime slime1 = (Slime) Bukkit.getWorld("build").spawnEntity(slimeCoords, EntityType.SLIME);
                             slime1.addPotionEffect(new PotionEffect(
-                                        PotionEffectType.RESISTANCE,
-                                        Integer.MAX_VALUE,
-                                        255,
-                                        false,
-                                        false,
-                                        false
-                                ));
+                                    PotionEffectType.RESISTANCE,
+                                    Integer.MAX_VALUE,
+                                    255,
+                                    false,
+                                    false,
+                                    false
+                            ));
                             slime1.setCustomName(getTeamDisplayName(firstTeam));
                             slime1.setCustomNameVisible(true);
                             slime1.setSize(3);
@@ -2565,15 +2629,15 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                             slimeGolfSlime.add(slime1);
 
 
-                            for(String player : secondPlayers){
-                                if(Bukkit.getPlayer(player) != null){
+                            for (String player : secondPlayers) {
+                                if (Bukkit.getPlayer(player) != null) {
                                     Player p = Bukkit.getPlayer(player);
                                     p.hideEntity(plugin, slime1);
                                 }
                             }
 
-                            for(Player player : Bukkit.getOnlinePlayers()){
-                                if(!secondPlayers.contains(player.getName())){
+                            for (Player player : Bukkit.getOnlinePlayers()) {
+                                if (!secondPlayers.contains(player.getName())) {
                                     try {
                                         glowingEntities.setGlowing(slime1, player, teamGlowColors.get(firstTeam));
                                     } catch (ReflectiveOperationException e) {
@@ -2606,15 +2670,15 @@ public final class Showdown2 extends JavaPlugin implements Listener {
 
                             slimeGolfSlime.add(slime2);
 
-                            for(String player : firstPlayers){
-                                if(Bukkit.getPlayer(player) != null){
+                            for (String player : firstPlayers) {
+                                if (Bukkit.getPlayer(player) != null) {
                                     Player p = Bukkit.getPlayer(player);
                                     p.hideEntity(plugin, slime2);
                                 }
                             }
 
-                            for(Player player : Bukkit.getOnlinePlayers()){
-                                if(!firstPlayers.contains(player.getName())){
+                            for (Player player : Bukkit.getOnlinePlayers()) {
+                                if (!firstPlayers.contains(player.getName())) {
                                     try {
                                         glowingEntities.setGlowing(slime2, player, teamGlowColors.get(secondTeam));
                                     } catch (ReflectiveOperationException e) {
@@ -2678,10 +2742,10 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         }
     }
 
-    public void resetColourDash(){
+    public void resetColourDash() {
         colourDashCheckpoints.clear();
 
-        for(String player : PlayerConfig.get().getConfigurationSection("players").getKeys(false)){
+        for (String player : PlayerConfig.get().getConfigurationSection("players").getKeys(false)) {
             colourDashCheckpoints.put(player, 0);
         }
         cdCompletions = 0;
@@ -2872,7 +2936,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
 
         dashLapData.clear();
 
-        for(Player player : getPlayers()){
+        for (Player player : getPlayers()) {
             DashTimeData playerData = new DashTimeData(player.getName(), plugin);
             dashLapData.put(player.getName(), playerData);
         }
@@ -2881,60 +2945,77 @@ public final class Showdown2 extends JavaPlugin implements Listener {
     public void sendGameInfo(String title, String content) {
         for (Player player : Bukkit.getOnlinePlayers()) {
             messagePlayer(player, """
-                §8
-                §8""" + aldoDivider() + """
-                §8
-                §8
-                §e""" + title + """
-                §8
-                §f""" + content + """
-                §8
-                §8
-                """ + divider() + """
-                """);
+                    §8
+                    §8""" + aldoDivider() + """
+                    §8
+                    §8
+                    §e""" + title + """
+                    §8
+                    §f""" + content + """
+                    §8
+                    §8
+                    """ + divider() + """
+                    """);
+        }
+    }
+
+    public void sendVoidInfo(String title, String content) {
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            messagePlayer(player, """
+                    §8
+                    §8""" + voidDivider() + """
+                    §8
+                    §8
+                    §e""" + title + """
+                    §8
+                    §f""" + content + """
+                    §8
+                    §8
+                    """ + voidDivider() + """
+                    """);
         }
     }
 
     public void sendTimerInfo(String title, String content) {
         for (Player player : Bukkit.getOnlinePlayers()) {
             messagePlayer(player, """
-                §8
-                §8""" + angryDivider() + """
-                §8
-                §8
-                §e""" + title + """
-                §8
-                §f""" + content + """
-                §8
-                §8
-                """ + angryDivider() + """
-                """);
+                    §8
+                    §8""" + angryDivider() + """
+                    §8
+                    §8
+                    §e""" + title + """
+                    §8
+                    §f""" + content + """
+                    §8
+                    §8
+                    """ + angryDivider() + """
+                    """);
         }
     }
 
     public void sendTimerInfo(String title) {
         for (Player player : Bukkit.getOnlinePlayers()) {
             messagePlayer(player, """
-                §8
-                §8""" + angryDivider() + """
-                §8
-                §8
-                §r""" + title + """
-                §8
-                §8
-                """ + angryDivider() + """
-                """);
+                    §8
+                    §8""" + angryDivider() + """
+                    §8
+                    §8
+                    §r""" + title + """
+                    §8
+                    §8
+                    """ + angryDivider() + """
+                    """);
         }
     }
 
-    public void startDimensionDash(){
+    public void startDimensionDash() {
         pvpArenaManager.disablePvPArena();
         multiplier = GameOrderConfig.get().getDouble("multiplier");
         fillVotingSpace(4);
         musicManager.stopMusicAll();
         plugin.shopAllowed = false;
         clearInventories();
-        if(currentRound == 1){
+        if (currentRound == 1) {
             resetDDMapsConfig();
             setPreviousPlacements();
             resetModeFullPoints();
@@ -2949,7 +3030,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         world.getBlockAt(90, 149, 920).setType(Material.REDSTONE_BLOCK);
         world.getBlockAt(90, 149, 920).setType(Material.AIR);
 
-        if(currentRound == 2){
+        if (currentRound == 2) {
             world.getBlockAt(60, 156, 1251).setType(Material.REDSTONE_BLOCK);
             world.getBlockAt(60, 156, 1251).setType(Material.AIR);
 
@@ -2968,7 +3049,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         world.getBlockAt(60, 137, 1174).setType(Material.AIR);
         ddSelectedMaps.clear();
         ddSelectedMaps.addAll(ddMapBlocks.keySet());
-        if(currentRound == 2){
+        if (currentRound == 2) {
             ddSelectedMaps.remove(ddChosenMap);
         }
         ddChosenMap = "";
@@ -2977,7 +3058,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         ddSelectedMaps.remove(map1);
         String map2 = ddSelectedMaps.get(rand.nextInt(ddSelectedMaps.size()));
         targetTime = 0;
-        if(currentRound == 1) {
+        if (currentRound == 1) {
             timerLabel = "Game Explanation:";
         } else {
             timerLabel = "Starting Round:";
@@ -2985,22 +3066,23 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         resetDDLapTimes();
         BukkitTask task = new BukkitRunnable() {
             int timeLeft = 61;
+
             @Override
             public void run() {
-                if(runningTimers.containsKey("dimensiondashstart")) {
+                if (runningTimers.containsKey("dimensiondashstart")) {
                     if (!pausedTimers.contains("dimensiondashstart")) {
                         timeLeft--;
                         runningTimers.get("dimensiondashstart").setValue(timeLeft);
                         bossBarBgTest();
                         switch (timeLeft) {
                             case 60:
-                                if(plugin.currentRound == 1) {
+                                if (plugin.currentRound == 1) {
                                     Bukkit.getWorld("build").getBlockAt(62, 186, 875).setType(Material.REDSTONE_BLOCK);
                                     Bukkit.getWorld("build").getBlockAt(62, 186, 875).setType(Material.AIR);
                                     teleportPlayers(TeleportConfig.get().getLocation("players.dimensiondash"), 5);
                                     teleportSpectators(TeleportConfig.get().getLocation("spectators.dimensiondash"), 5);
                                 }
-                                if(plugin.currentRound == 2){
+                                if (plugin.currentRound == 2) {
                                     Bukkit.getWorld("build").getBlockAt(75, 175, 1331).setType(Material.REDSTONE_BLOCK);
                                     Bukkit.getWorld("build").getBlockAt(75, 175, 1331).setType(Material.AIR);
                                     teleportPlayers(TeleportConfig.get().getLocation("players.dimensiondash2"), 5);
@@ -3019,19 +3101,19 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 currentMode = "Dimension Dash";
                                 addToGameOrder(currentMode);
                                 for (Player player : getPlayers()) {
-                                    if(currentRound == 1) {
+                                    if (currentRound == 1) {
                                         ItemStack pumpkin = new ItemStack(Material.CARVED_PUMPKIN);
                                         player.getInventory().clear();
                                         player.getInventory().setHelmet(pumpkin);
                                     }
                                     ghostManager.removeGhostPlayer(player.getName());
                                 }
-                                if(currentRound == 1) {
+                                if (currentRound == 1) {
                                     startCustomPan("dd1");
                                 }
                                 break;
                             case 52:
-                                if(currentRound == 1) {
+                                if (currentRound == 1) {
                                     for (Player player : Bukkit.getOnlinePlayers()) {
                                         player.sendTitle("\uD83E\uDD68", "", 20, 60, 20);
                                     }
@@ -3040,26 +3122,26 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 break;
                             case 49:
                                 playSoundAll(Sound.ENTITY_ALLAY_AMBIENT_WITHOUT_ITEM, 1);
-                                if(currentRound == 1){
+                                if (currentRound == 1) {
                                     sendGameInfo("§eᴡᴇʟᴄᴏᴍᴇ ᴛᴏ §d§l§oDimension Dash", "This is a race to the finish, travel across dimensions and race to the finish line.");
-                                } else if (currentRound == 2){
+                                } else if (currentRound == 2) {
                                     sendGameInfo("§d§l§oDimension Dash §c§lʀᴏᴜɴᴅ ᴛᴡᴏ", "Now you know the course.. or do you? This time we're going backwards, what dimension will you end up in next? Good luck!");
                                 }
                                 break;
                             case 46:
-                                if(currentRound == 2) {
+                                if (currentRound == 2) {
                                     for (Player player : Bukkit.getOnlinePlayers()) {
                                         player.sendTitle("\uE023", "", 20, 40, 20);
                                     }
                                 }
                                 break;
                             case 45:
-                                if(currentRound == 2) {
+                                if (currentRound == 2) {
                                     timeLeft = 28;
                                 }
                                 break;
                             case 41:
-                                if(currentRound == 1) {
+                                if (currentRound == 1) {
                                     startCustomPan("dd2");
                                 }
                                 break;
@@ -3068,14 +3150,14 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 sendGameInfo("§e§lɢᴀᴍᴇ ɪɴғᴏ", "In this mode speed, parkour, and various movement skills will be neccessary! The faster you travel between dimensions, the more points you earn, so get dashing!");
                                 break;
                             case 27:
-                                if(currentRound == 1){
+                                if (currentRound == 1) {
                                     startDDPan1();
-                                } else if (currentRound == 2){
+                                } else if (currentRound == 2) {
                                     startDDPan2();
                                 }
                                 break;
                             case 22:
-                                if(currentRound == 1){
+                                if (currentRound == 1) {
                                     TextDisplay mapTitle1 = world.spawn(new Location(world, 53.5f, 149.5f, 1099.5f), TextDisplay.class);
 
                                     mapTitle1.setSeeThrough(true);
@@ -3094,14 +3176,14 @@ public final class Showdown2 extends JavaPlugin implements Listener {
 
                                     ddPortalTitles.add(mapTitle1);
                                     Block block;
-                                    for(int x = 36; x <= 83; x++){
-                                        for(int y = 138; y <= 152; y++){
-                                            for(int z = 1071; z <= 1109; z++){
+                                    for (int x = 36; x <= 83; x++) {
+                                        for (int y = 138; y <= 152; y++) {
+                                            for (int z = 1071; z <= 1109; z++) {
                                                 block = Bukkit.getWorld("build").getBlockAt(x, y, z);
-                                                if(block.getType().equals(Material.GRAY_CONCRETE_POWDER)){
+                                                if (block.getType().equals(Material.GRAY_CONCRETE_POWDER)) {
                                                     block.setType(ddMapBlocks.get(map1).getFirst());
                                                 }
-                                                if(block.getType().equals(Material.GRAY_CONCRETE)){
+                                                if (block.getType().equals(Material.GRAY_CONCRETE)) {
                                                     block.setType(ddMapBlocks.get(map1).get(1));
                                                 }
                                             }
@@ -3110,7 +3192,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
 
                                     ddMapTiles.add(mapTitle1);
                                 }
-                                if(currentRound == 2){
+                                if (currentRound == 2) {
                                     TextDisplay mapTitle1 = world.spawn(new Location(world, 67.5f, 149.5f, 1152.5f), TextDisplay.class);
                                     Block block;
 
@@ -3129,14 +3211,14 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                     mapTitle1.setTransformation(transform);
 
                                     ddPortalTitles.add(mapTitle1);
-                                    for(int x = 36; x <= 83; x++){
-                                        for(int y = 138; y <= 155; y++){
-                                            for(int z = 1143; z <= 1179; z++){
+                                    for (int x = 36; x <= 83; x++) {
+                                        for (int y = 138; y <= 155; y++) {
+                                            for (int z = 1143; z <= 1179; z++) {
                                                 block = Bukkit.getWorld("build").getBlockAt(x, y, z);
-                                                if(block.getType().equals(Material.GRAY_CONCRETE_POWDER)){
+                                                if (block.getType().equals(Material.GRAY_CONCRETE_POWDER)) {
                                                     block.setType(ddMapBlocks.get(map1).getFirst());
                                                 }
-                                                if(block.getType().equals(Material.GRAY_CONCRETE)){
+                                                if (block.getType().equals(Material.GRAY_CONCRETE)) {
                                                     block.setType(ddMapBlocks.get(map1).get(1));
                                                 }
                                             }
@@ -3147,7 +3229,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 }
                                 break;
                             case 18:
-                                if(currentRound == 1){
+                                if (currentRound == 1) {
                                     TextDisplay mapTitle2 = world.spawn(new Location(world, 67.5f, 149.5f, 1099.5f), TextDisplay.class);
                                     Block block;
 
@@ -3166,14 +3248,14 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                     mapTitle2.setTransformation(transform);
 
                                     ddPortalTitles.add(mapTitle2);
-                                    for(int x = 36; x <= 83; x++){
-                                        for(int y = 138; y <= 152; y++){
-                                            for(int z = 1071; z <= 1109; z++){
+                                    for (int x = 36; x <= 83; x++) {
+                                        for (int y = 138; y <= 152; y++) {
+                                            for (int z = 1071; z <= 1109; z++) {
                                                 block = Bukkit.getWorld("build").getBlockAt(x, y, z);
-                                                if(block.getType().equals(Material.LIGHT_GRAY_CONCRETE_POWDER)){
+                                                if (block.getType().equals(Material.LIGHT_GRAY_CONCRETE_POWDER)) {
                                                     block.setType(ddMapBlocks.get(map2).getFirst());
                                                 }
-                                                if(block.getType().equals(Material.LIGHT_GRAY_CONCRETE)){
+                                                if (block.getType().equals(Material.LIGHT_GRAY_CONCRETE)) {
                                                     block.setType(ddMapBlocks.get(map2).get(1));
                                                 }
                                             }
@@ -3182,7 +3264,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
 
                                     ddMapTiles.add(mapTitle2);
                                 }
-                                if(currentRound == 2){
+                                if (currentRound == 2) {
                                     TextDisplay mapTitle2 = world.spawn(new Location(world, 53.5f, 149.5f, 1152.5f), TextDisplay.class);
                                     Block block;
 
@@ -3201,14 +3283,14 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                     mapTitle2.setTransformation(transform);
 
                                     ddPortalTitles.add(mapTitle2);
-                                    for(int x = 36; x <= 83; x++){
-                                        for(int y = 138; y <= 155; y++){
-                                            for(int z = 1143; z <= 1179; z++){
+                                    for (int x = 36; x <= 83; x++) {
+                                        for (int y = 138; y <= 155; y++) {
+                                            for (int z = 1143; z <= 1179; z++) {
                                                 block = Bukkit.getWorld("build").getBlockAt(x, y, z);
-                                                if(block.getType().equals(Material.LIGHT_GRAY_CONCRETE_POWDER)){
+                                                if (block.getType().equals(Material.LIGHT_GRAY_CONCRETE_POWDER)) {
                                                     block.setType(ddMapBlocks.get(map2).getFirst());
                                                 }
-                                                if(block.getType().equals(Material.LIGHT_GRAY_CONCRETE)){
+                                                if (block.getType().equals(Material.LIGHT_GRAY_CONCRETE)) {
                                                     block.setType(ddMapBlocks.get(map2).get(1));
                                                 }
                                             }
@@ -3219,11 +3301,11 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 }
                                 break;
                             case 11:
-                                if(plugin.currentRound == 1) {
+                                if (plugin.currentRound == 1) {
                                     teleportPlayers(TeleportConfig.get().getLocation("players.dimensiondash"), 2);
                                     teleportSpectators(TeleportConfig.get().getLocation("spectators.dimensiondash"), 2);
                                 }
-                                if(plugin.currentRound == 2){
+                                if (plugin.currentRound == 2) {
                                     teleportPlayers(TeleportConfig.get().getLocation("players.dimensiondash2"), 2);
                                     teleportSpectators(TeleportConfig.get().getLocation("spectators.dimensiondash2"), 2);
                                 }
@@ -3246,7 +3328,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 break;
                             case 0:
                                 ddStartTime = System.currentTimeMillis();
-                                if(plugin.currentRound == 1) {
+                                if (plugin.currentRound == 1) {
                                     Bukkit.getWorld("build").getBlockAt(62, 186, 874).setType(Material.REDSTONE_BLOCK);
                                     Bukkit.getWorld("build").getBlockAt(62, 186, 874).setType(Material.AIR);
 
@@ -3260,7 +3342,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                     Bukkit.getWorld("build").getBlockAt(62, 136, 1064).setType(Material.REDSTONE_BLOCK);
                                     Bukkit.getWorld("build").getBlockAt(62, 136, 1064).setType(Material.AIR);
                                 }
-                                if(plugin.currentRound == 2){
+                                if (plugin.currentRound == 2) {
                                     Bukkit.getWorld("build").getBlockAt(75, 174, 1331).setType(Material.REDSTONE_BLOCK);
                                     Bukkit.getWorld("build").getBlockAt(75, 174, 1331).setType(Material.AIR);
 
@@ -3283,7 +3365,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                     player.sendTitle("§a§l▶ DASH! ◀", "", 0, 40, 0);
                                 }
 
-                                for(String player : PlayerConfig.get().getConfigurationSection("players").getKeys(false)) {
+                                for (String player : PlayerConfig.get().getConfigurationSection("players").getKeys(false)) {
                                     gameRecaps.put(player, new DimensionDashRecap(plugin, player));
                                 }
 
@@ -3299,7 +3381,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 targetTime = 0;
                                 timerLabel = "Game End:";
                                 startTimer(540, "dimensiondash");
-                                startStopwatch(540  , "dimensiondashwatch");
+                                startStopwatch(540, "dimensiondashwatch");
                                 runningTimers.remove("dimensiondashstart");
                                 startDDTimer();
                                 cancel();
@@ -3348,7 +3430,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                     lapTimer = data.getLap3Timestamp() - data.getLap2Timestamp();
                 }
 
-                if(getPlayers().contains(player) && !ghostManager.getGhostPlayers().contains(player.getName())) {
+                if (getPlayers().contains(player) && !ghostManager.getGhostPlayers().contains(player.getName())) {
                     player.spigot().sendMessage(
                             ChatMessageType.ACTION_BAR,
                             TextComponent.fromLegacy(
@@ -3358,7 +3440,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                             )
                     );
                 } else {
-                    if(getPlayers().contains(player)) {
+                    if (getPlayers().contains(player)) {
                         player.spigot().sendMessage(
                                 ChatMessageType.ACTION_BAR,
                                 TextComponent.fromLegacy(
@@ -3408,18 +3490,18 @@ public final class Showdown2 extends JavaPlugin implements Listener {
             if (p != null) allTeamPlayers.add(p);
         }
 
-        for(Player reveal : allTeamPlayers){
+        for (Player reveal : allTeamPlayers) {
             target.showPlayer(plugin, reveal);
         }
     }
 
     public void revealAllOtherPlayers(Player target) {
-        for(Player reveal : getPlayers()){
+        for (Player reveal : getPlayers()) {
             target.showPlayer(plugin, reveal);
         }
     }
 
-    public void startDimensionDashFinale(){
+    public void startDimensionDashFinale() {
         ddFinishers.clear();
         musicManager.stopMusicAll();
         plugin.shopAllowed = false;
@@ -3455,11 +3537,11 @@ public final class Showdown2 extends JavaPlugin implements Listener {
 
 
         World world2 = Bukkit.getWorld("build");
-        for(int i = 2; i <= 4; i++) {
+        for (int i = 2; i <= 4; i++) {
             world2.getBlockAt(plugin.cdWallCoords[i][0], plugin.cdWallCoords[i][1] - 1, plugin.cdWallCoords[i][2]).setType(Material.REDSTONE_BLOCK);
             world2.getBlockAt(plugin.cdWallCoords[i][0], plugin.cdWallCoords[i][1] - 1, plugin.cdWallCoords[i][2]).setType(Material.DIRT);
         }
-        for(int i = 0; i <= 1; i++) {
+        for (int i = 0; i <= 1; i++) {
             world2.getBlockAt(plugin.cdWallCoords[i][0], plugin.cdWallCoords[i][1], plugin.cdWallCoords[i][2]).setType(Material.REDSTONE_BLOCK);
             world2.getBlockAt(plugin.cdWallCoords[i][0], plugin.cdWallCoords[i][1], plugin.cdWallCoords[i][2]).setType(Material.DIRT);
         }
@@ -3475,9 +3557,9 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         List<String> firstPlayers = TeamsConfig.get().getStringList("teams." + firstTeam + ".players");
         List<String> secondPlayers = TeamsConfig.get().getStringList("teams." + secondTeam + ".players");
 
-        for(String team : TeamsConfig.get().getConfigurationSection("teams").getKeys(false)){
-            if(TeamsConfig.get().getStringList("teams." + team + ".players").isEmpty()) continue;
-            if(!Objects.equals(team, firstTeam) && !Objects.equals(team, secondTeam)){
+        for (String team : TeamsConfig.get().getConfigurationSection("teams").getKeys(false)) {
+            if (TeamsConfig.get().getStringList("teams." + team + ".players").isEmpty()) continue;
+            if (!Objects.equals(team, firstTeam) && !Objects.equals(team, secondTeam)) {
                 deadTeams.add(team);
                 deadPlayers.addAll(TeamsConfig.get().getStringList("teams." + team + ".players"));
             }
@@ -3494,9 +3576,10 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         resetDDLapTimes();
         BukkitTask task = new BukkitRunnable() {
             int timeLeft = 41;
+
             @Override
             public void run() {
-                if(runningTimers.containsKey("dimensiondashstart")) {
+                if (runningTimers.containsKey("dimensiondashstart")) {
                     if (!pausedTimers.contains("dimensiondashstart")) {
                         timeLeft--;
                         runningTimers.get("dimensiondashstart").setValue(timeLeft);
@@ -3519,14 +3602,14 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 }
                                 currentMode = "Dimension Dash";
 
-                                for(Player p : getPlayers()){
-                                    if(!secondPlayers.contains(p.getName()) && !firstPlayers.contains(p.getName())){
+                                for (Player p : getPlayers()) {
+                                    if (!secondPlayers.contains(p.getName()) && !firstPlayers.contains(p.getName())) {
                                         ghostManager.addGhostPlayer(p.getName());
                                     }
                                 }
 
-                                for(Player player : getPlayers()) {
-                                    if(!firstPlayers.contains(player.getName()) && !secondPlayers.contains(player.getName())){
+                                for (Player player : getPlayers()) {
+                                    if (!firstPlayers.contains(player.getName()) && !secondPlayers.contains(player.getName())) {
                                         ghostManager.addGhostPlayer(player.getName());
                                     } else {
                                         ghostManager.removeGhostPlayer(player.getName());
@@ -3549,11 +3632,11 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 playSoundAll(Sound.ENTITY_ALLAY_AMBIENT_WITHOUT_ITEM, 1);
                                 for (Player player : Bukkit.getOnlinePlayers()) {
                                     messagePlayer(player, """
-                                                §8
-                                                §8
-                                                §r⏳ §eIn this mode speed, parkour, and various movement skills will be neccessary! If both teams tie for points, the player in 1st will take the victory!
-                                                §8
-                                                """);
+                                            §8
+                                            §8
+                                            §r⏳ §eIn this mode speed, parkour, and various movement skills will be neccessary! If both teams tie for points, the player in 1st will take the victory!
+                                            §8
+                                            """);
                                 }
                                 TextDisplay mapTitle1 = world.spawn(new Location(world, 60.5f, 149.5f, 1099.5f), TextDisplay.class);
 
@@ -3573,14 +3656,14 @@ public final class Showdown2 extends JavaPlugin implements Listener {
 
                                 ddPortalTitles.add(mapTitle1);
                                 Block block;
-                                for(int x = 36; x <= 83; x++){
-                                    for(int y = 138; y <= 152; y++){
-                                        for(int z = 1071; z <= 1109; z++){
+                                for (int x = 36; x <= 83; x++) {
+                                    for (int y = 138; y <= 152; y++) {
+                                        for (int z = 1071; z <= 1109; z++) {
                                             block = Bukkit.getWorld("build").getBlockAt(x, y, z);
-                                            if(block.getType().equals(Material.GRAY_CONCRETE_POWDER) || block.getType().equals(Material.LIGHT_GRAY_CONCRETE_POWDER)){
+                                            if (block.getType().equals(Material.GRAY_CONCRETE_POWDER) || block.getType().equals(Material.LIGHT_GRAY_CONCRETE_POWDER)) {
                                                 block.setType(ddMapBlocks.get(ddChosenMap).getFirst());
                                             }
-                                            if(block.getType().equals(Material.GRAY_CONCRETE) || block.getType().equals(Material.LIGHT_GRAY_CONCRETE)){
+                                            if (block.getType().equals(Material.GRAY_CONCRETE) || block.getType().equals(Material.LIGHT_GRAY_CONCRETE)) {
                                                 block.setType(ddMapBlocks.get(ddChosenMap).get(1));
                                             }
                                         }
@@ -3590,7 +3673,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 break;
                             case 10:
                                 for (Player player : getPlayers()) {
-                                    if(!ghostManager.getGhostPlayers().contains(player.getName())) {
+                                    if (!ghostManager.getGhostPlayers().contains(player.getName())) {
                                         player.setGameMode(GameMode.ADVENTURE);
                                     }
                                 }
@@ -3654,7 +3737,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
 
                                 startDDTimer();
                                 startTimer(540, "dimensiondash");
-                                startStopwatch(540  , "dimensiondashwatch");
+                                startStopwatch(540, "dimensiondashwatch");
                                 runningTimers.remove("dimensiondashstart");
                                 cancel();
                                 break;
@@ -3672,7 +3755,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         runningTimers.put("dimensiondashstart", new AbstractMap.SimpleEntry<>(task, 61));
     }
 
-    public void startColourDashFinale(){
+    public void startColourDashFinale() {
         pvpArenaManager.disablePvPArena();
         fillVotingSpace(4);
         plugin.shopAllowed = false;
@@ -3681,11 +3764,11 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         resetModeFullPoints();
         World world = Bukkit.getWorld("build");
         Block block;
-        for(int x = 137; x >= -27; x--){
-            for(int y = 195; y >= 127; y--){
-                for(int z = 804; z <= 1345; z++){
-                    block = world.getBlockAt(x,y,z);
-                    if(colourDashBlocks.contains(block.getType())){
+        for (int x = 137; x >= -27; x--) {
+            for (int y = 195; y >= 127; y--) {
+                for (int z = 804; z <= 1345; z++) {
+                    block = world.getBlockAt(x, y, z);
+                    if (colourDashBlocks.contains(block.getType())) {
                         block.setType(Material.AIR);
                     }
                 }
@@ -3693,16 +3776,17 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         }
         BukkitTask task = new BukkitRunnable() {
             int timeLeft = 41;
+
             @Override
             public void run() {
-                if(runningTimers.containsKey("colourdashstart")) {
+                if (runningTimers.containsKey("colourdashstart")) {
                     if (!pausedTimers.contains("colourdashstart")) {
                         timeLeft--;
                         runningTimers.get("colourdashstart").setValue(timeLeft);
                         bossBarBgTest();
                         switch (timeLeft) {
                             case 40:
-                                if(plugin.currentRound == 1) {
+                                if (plugin.currentRound == 1) {
                                     Bukkit.getWorld("build").getBlockAt(121, 139, 790).setType(Material.REDSTONE_BLOCK);
                                     Bukkit.getWorld("build").getBlockAt(121, 139, 790).setType(Material.AIR);
                                     teleportPlayers(TeleportConfig.get().getLocation("players.colourdash"), 5);
@@ -3720,7 +3804,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 }
                                 currentMode = "Colour Dash";
                                 addToGameOrder(currentMode);
-                                for(Player p : Bukkit.getOnlinePlayers()){
+                                for (Player p : Bukkit.getOnlinePlayers()) {
                                     Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "usc setScoreboard " + p.getName() + " ColourDash");
                                 }
                                 for (Player player : getPlayers()) {
@@ -3731,7 +3815,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 break;
                             case 30:
                                 playSoundAll(Sound.ENTITY_ALLAY_AMBIENT_WITHOUT_ITEM, 1);
-                                if(plugin.currentRound == 1) {
+                                if (plugin.currentRound == 1) {
                                     for (Player player : Bukkit.getOnlinePlayers()) {
                                         messagePlayer(player, """
                                                 §8
@@ -3764,7 +3848,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 }
                                 break;
                             case 0:
-                                if(plugin.currentRound == 1) {
+                                if (plugin.currentRound == 1) {
                                     Bukkit.getWorld("build").getBlockAt(121, 139, 791).setType(Material.REDSTONE_BLOCK);
                                     Bukkit.getWorld("build").getBlockAt(121, 139, 791).setType(Material.AIR);
                                 }
@@ -3785,7 +3869,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                     player.sendTitle("§a§l▶ DASH! ◀", "", 0, 40, 0);
                                 }
                                 startTimer(540, "colourdash");
-                                startStopwatch(540  , "colourdashwatch");
+                                startStopwatch(540, "colourdashwatch");
                                 runningTimers.remove("colourdashstart");
                                 cancel();
                                 break;
@@ -3815,8 +3899,8 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         return sb.toString();
     }
 
-    public void getCurrentPPStandings(){
-        for(Player p : Bukkit.getOnlinePlayers()) {
+    public void getCurrentPPStandings() {
+        for (Player p : Bukkit.getOnlinePlayers()) {
             messagePlayer(p, " §f-  §e§l ᴄᴜʀʀᴇɴᴛ ᴘᴜsʜ sᴛᴀɴᴅɪɴɢs  §f-");
             messagePlayer(p, " §f-  §e§l  (ᴡɪɴs - ʟᴏssᴇs)  §f-");
             for (String team : ppTeamStandings.keySet()) {
@@ -3826,7 +3910,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         }
     }
 
-    public void pushPointPercentages(){
+    public void pushPointPercentages() {
         Material leftBlock;
         Material rightBlock;
         World world = Bukkit.getWorld("build");
@@ -3933,7 +4017,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                         }
                     }
 
-                    switch(timeLeft){
+                    switch (timeLeft) {
 
                         case 200:
                             String bar = buildBar(10, 10, leftTeam, rightTeam);
@@ -3987,10 +4071,10 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                                 teamGlowColors.get(rightTeam) + "§l\uD83D\uDCB0" + pointsB,
                                         10, 80, 20
                                 );
-                                if(Objects.equals(PlayerConfig.get().getString("players." + player + ".team"), leftTeam)){
+                                if (Objects.equals(PlayerConfig.get().getString("players." + player + ".team"), leftTeam)) {
                                     messagePlayer(p, "§e§l\uD83D\uDCB0" + pointsA + " §7| §ePoints earned for the percentage of land gained by your team on average.");
                                 }
-                                if(Objects.equals(PlayerConfig.get().getString("players." + player + ".team"), rightTeam)){
+                                if (Objects.equals(PlayerConfig.get().getString("players." + player + ".team"), rightTeam)) {
                                     messagePlayer(p, "§e§l\uD83D\uDCB0" + pointsB + " §7| §ePoints earned for the percentage of land gained by your team on average.");
                                 }
 
@@ -4077,17 +4161,17 @@ public final class Showdown2 extends JavaPlugin implements Listener {
     }
 
     public List<Material> woolColours() {
-            return List.of(
-                    Material.RED_CONCRETE,
-                    Material.ORANGE_CONCRETE,
-                    Material.YELLOW_CONCRETE,
-                    Material.LIME_CONCRETE,
-                    Material.LIGHT_BLUE_CONCRETE,
-                    Material.BLUE_CONCRETE,
-                    Material.MAGENTA_CONCRETE,
-                    Material.WHITE_CONCRETE,
-                    Material.GRAY_CONCRETE
-                    );
+        return List.of(
+                Material.RED_CONCRETE,
+                Material.ORANGE_CONCRETE,
+                Material.YELLOW_CONCRETE,
+                Material.LIME_CONCRETE,
+                Material.LIGHT_BLUE_CONCRETE,
+                Material.BLUE_CONCRETE,
+                Material.MAGENTA_CONCRETE,
+                Material.WHITE_CONCRETE,
+                Material.GRAY_CONCRETE
+        );
     }
 
     public List<Material> woolBlocks() {
@@ -4142,7 +4226,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         }
     }
 
-    public void startPushPoint(){
+    public void startPushPoint() {
         pvpArenaManager.disablePvPArena();
         multiplier = GameOrderConfig.get().getDouble("multiplier");
         fillVotingSpace(5);
@@ -4151,7 +4235,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         finalPush = false;
         clearInventories();
         ppTeamMatchups.clear();
-        if(currentRound == 1){
+        if (currentRound == 1) {
             setPreviousPlacements();
             resetModeFullPoints();
             ppTeamStandings.clear();
@@ -4166,7 +4250,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
             b.setType(Material.GRAY_CONCRETE);
         }
 
-        for(Integer[] blocks : ppWallSummoners()){
+        for (Integer[] blocks : ppWallSummoners()) {
             Bukkit.getWorld("build").getBlockAt(blocks[0], -62, blocks[1]).setType(Material.REDSTONE_BLOCK);
             Bukkit.getWorld("build").getBlockAt(blocks[0], -62, blocks[1]).setType(Material.AIR);
         }
@@ -4184,16 +4268,17 @@ public final class Showdown2 extends JavaPlugin implements Listener {
 //            }
 //        }
         targetTime = 12;
-        if(currentRound == 1) {
+        if (currentRound == 1) {
             timerLabel = "Game Explanation:";
         } else {
             timerLabel = "Starting Round:";
         }
         BukkitTask task = new BukkitRunnable() {
             int timeLeft = 61;
+
             @Override
             public void run() {
-                if(runningTimers.containsKey("pushpointstart")) {
+                if (runningTimers.containsKey("pushpointstart")) {
                     if (!pausedTimers.contains("pushpointstart")) {
                         timeLeft--;
                         runningTimers.get("pushpointstart").setValue(timeLeft);
@@ -4201,7 +4286,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                         switch (timeLeft) {
                             case 60:
                                 World world = Bukkit.getWorld("build");
-                                for(int i = 0; i <= 3; i++) {
+                                for (int i = 0; i <= 3; i++) {
 
                                     mapSides.get("map" + (i + 1))[0].setType(world.getBlockAt(872 + ((i + 1) * 111) + (currentRound - 1), -61, -392).getType());
                                     mapSides.get("map" + (i + 1))[1].setType(world.getBlockAt(872 + ((i + 1) * 111) + (currentRound - 1), -61, -527).getType());
@@ -4219,7 +4304,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 currentMode = "Push Point";
                                 addToGameOrder(currentMode);
                                 for (Player player : getPlayers()) {
-                                    if(currentRound == 1) {
+                                    if (currentRound == 1) {
                                         ItemStack pumpkin = new ItemStack(Material.CARVED_PUMPKIN);
                                         player.getInventory().clear();
                                         player.getInventory().setHelmet(pumpkin);
@@ -4227,7 +4312,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                     ghostManager.removeGhostPlayer(player.getName());
                                 }
                                 World world2 = Bukkit.getWorld("build");
-                                for(int i = 0; i <= 3; i++) {
+                                for (int i = 0; i <= 3; i++) {
                                     Block block;
                                     for (int x = (1025 + (i * 101)); x <= (1121 + (i * 101)); x++) {
                                         for (int y = -57; y <= -39; y++) {
@@ -4252,16 +4337,16 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                     }
                                 }
 
-                                if(currentRound == 1){
+                                if (currentRound == 1) {
                                     startCustomPan("push1");
                                 }
-                                if(currentRound >= 2){
+                                if (currentRound >= 2) {
                                     timeLeft = 51;
                                 }
                                 break;
                             case 52:
 //                                resetPushPointRound();
-                                if(currentRound == 1) {
+                                if (currentRound == 1) {
                                     for (Player player : Bukkit.getOnlinePlayers()) {
                                         player.sendTitle("\uD83E\uDED0", "", 20, 60, 20);
                                     }
@@ -4270,7 +4355,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 break;
                             case 49:
                                 playSoundAll(Sound.ENTITY_ALLAY_AMBIENT_WITHOUT_ITEM, 1);
-                                if(plugin.currentRound == 1) {
+                                if (plugin.currentRound == 1) {
                                     sendGameInfo("§eᴡᴇʟᴄᴏᴍᴇ ᴛᴏ §c§lPush §9§lPoint", "This is a fight for possession! Work as a team to push the push points to gain a greater portion of land than your opponents!");
                                 }
                                 if (plugin.currentRound >= 2) {
@@ -4321,18 +4406,18 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                         }
 
                                         messagePlayer(player, """
-            §8
-            §8
-            §f§lɴᴇxᴛ ᴍᴀᴛᴄʜᴜᴘ
-            §r""" + matchupText + """
-            §8
-            """);
+                                                §8
+                                                §8
+                                                §f§lɴᴇxᴛ ᴍᴀᴛᴄʜᴜᴘ
+                                                §r""" + matchupText + """
+                                                §8
+                                                """);
                                     }
                                     timeLeft = 14;
                                 }
                                 break;
                             case 41:
-                                if(currentRound == 1){
+                                if (currentRound == 1) {
                                     startCustomPan("push2");
                                 }
                                 break;
@@ -4341,7 +4426,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 sendGameInfo("§e§lɢᴀᴍᴇ ɪɴғᴏ", "Choose your kit, and battle it out! You will have to fight for possession, balance pushing the point and fighting your opponent to win!");
                                 break;
                             case 27:
-                                if(currentRound == 1){
+                                if (currentRound == 1) {
                                     startCustomPan("push3");
                                 }
                                 break;
@@ -4393,18 +4478,18 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                     }
 
                                     messagePlayer(player, """
-            §8
-            §8
-            §f§lғɪʀsᴛ ᴍᴀᴛᴄʜᴜᴘ
-            §r""" + matchup + """
-            §8
-            """);
+                                            §8
+                                            §8
+                                            §f§lғɪʀsᴛ ᴍᴀᴛᴄʜᴜᴘ
+                                            §r""" + matchup + """
+                                            §8
+                                            """);
                                     matchup.setLength(0);
                                 }
                                 break;
                             case 13:
-                                if(currentRound == 1){
-                                    for(Player player : getPlayers()){
+                                if (currentRound == 1) {
+                                    for (Player player : getPlayers()) {
                                         ItemStack pumpkin = new ItemStack(Material.CARVED_PUMPKIN);
                                         player.getInventory().clear();
                                         player.getInventory().setHelmet(pumpkin);
@@ -4488,20 +4573,20 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 unselectedMeta.setDisplayName("§7§lNo Player.");
                                 unselected.setItemMeta(unselectedMeta);
 
-                                for(String team : TeamsConfig.get().getConfigurationSection("teams").getKeys(false)){
+                                for (String team : TeamsConfig.get().getConfigurationSection("teams").getKeys(false)) {
                                     Inventory inventory = Bukkit.createInventory(null, 36, "§f" + getTeamDisplayName(team) + "§f - §eSelect a kit!");
                                     inventory.setItem(11, tankKit);
                                     inventory.setItem(12, archerKit);
                                     inventory.setItem(13, duelistKit);
                                     inventory.setItem(14, healerKit);
                                     inventory.setItem(15, flankerKit);
-                                    for(int i = 20; i <= 24; i++){
+                                    for (int i = 20; i <= 24; i++) {
                                         inventory.setItem(i, unselected);
                                     }
                                     ppTeamKitInventories.put(team, inventory);
                                 }
                                 String team;
-                                for(Player p : getPlayers()){
+                                for (Player p : getPlayers()) {
                                     team = PlayerConfig.get().getString("players." + p.getName() + ".team");
                                     p.openInventory(ppTeamKitInventories.get(team));
                                 }
@@ -4523,10 +4608,10 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 }
                                 break;
                             case 0:
-                                for(Player p : getPlayers()){
+                                for (Player p : getPlayers()) {
                                     p.closeInventory();
                                 }
-                                for(Integer[] blocks : ppWallDestroyers()){
+                                for (Integer[] blocks : ppWallDestroyers()) {
                                     Bukkit.getWorld("build").getBlockAt(blocks[0], -62, blocks[1]).setType(Material.REDSTONE_BLOCK);
                                     Bukkit.getWorld("build").getBlockAt(blocks[0], -62, blocks[1]).setType(Material.AIR);
                                 }
@@ -4536,9 +4621,14 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                                 .noneMatch(map -> map.containsKey(player)))
                                         .toList();
 
-                                for(Player p : result){
+                                for (Player p : result) {
                                     giveRandomKit(p.getName());
                                 }
+
+                                for (String player : PlayerConfig.get().getConfigurationSection("players").getKeys(false)) {
+                                    gameRecaps.put(player, new PushPointRecap(plugin, player));
+                                }
+
                                 playSoundAll(Sound.BLOCK_NOTE_BLOCK_BIT, 2);
                                 pvpEnabled = true;
                                 for (Player player : getPlayers()) {
@@ -4551,8 +4641,8 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 new BukkitRunnable() {
                                     @Override
                                     public void run() {
-                                        if(runningTimers.containsKey("pushpoint")) {
-                                            if(!pausedTimers.contains("pushpoint")) {
+                                        if (runningTimers.containsKey("pushpoint")) {
+                                            if (!pausedTimers.contains("pushpoint")) {
                                                 collectPlayersNearWalls(getPlayers());
                                                 try {
                                                     updateWallPositions();
@@ -4582,7 +4672,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         runningTimers.put("pushpointstart", new AbstractMap.SimpleEntry<>(task, 61));
     }
 
-    public void giveRandomKit(String player){
+    public void giveRandomKit(String player) {
         String team = PlayerConfig.get().getString("players." + player + ".team");
         List<String> kits = new ArrayList<>(List.of("Tank", "Flanker", "Healer", "Archer", "Duelist"));
 
@@ -4593,7 +4683,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         }
 
         Player p = Bukkit.getPlayer(player);
-        if(p != null) {
+        if (p != null) {
             Random r = new Random();
             String randomKit = kits.get(r.nextInt(kits.size()));
             plugin.ppTeamSelectedKits.get(team).put(p, randomKit);
@@ -4607,7 +4697,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         ItemStack food = new ItemStack(Material.COOKED_BEEF, 16);
         ItemStack goldenapple = new ItemStack(Material.GOLDEN_APPLE);
         String team = PlayerConfig.get().getString("players." + player.getName() + ".team");
-        switch(plugin.ppTeamSelectedKits.get(team).get(player)) {
+        switch (plugin.ppTeamSelectedKits.get(team).get(player)) {
             case "Tank":
                 ItemStack tankChest = new ItemStack(Material.IRON_CHESTPLATE);
                 ItemStack tankBoots = new ItemStack(Material.IRON_BOOTS);
@@ -4731,7 +4821,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         item.setItemMeta(meta);
     }
 
-    public void startPushPointFinale(){
+    public void startPushPointFinale() {
         fillVotingSpace(5);
         plugin.shopAllowed = false;
         finalPush = false;
@@ -4749,7 +4839,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
             b.setType(Material.GRAY_CONCRETE);
         }
 
-        for(Integer[] blocks : ppWallSummoners()){
+        for (Integer[] blocks : ppWallSummoners()) {
             Bukkit.getWorld("build").getBlockAt(blocks[0], -62, blocks[1]).setType(Material.REDSTONE_BLOCK);
             Bukkit.getWorld("build").getBlockAt(blocks[0], -62, blocks[1]).setType(Material.AIR);
         }
@@ -4773,9 +4863,10 @@ public final class Showdown2 extends JavaPlugin implements Listener {
 //        }
         BukkitTask task = new BukkitRunnable() {
             int timeLeft = 41;
+
             @Override
             public void run() {
-                if(runningTimers.containsKey("pushpointstart")) {
+                if (runningTimers.containsKey("pushpointstart")) {
                     if (!pausedTimers.contains("pushpointstart")) {
                         timeLeft--;
                         runningTimers.get("pushpointstart").setValue(timeLeft);
@@ -4789,29 +4880,29 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 mapSides.get("map5finale")[0].setType(teamConcrete.get(firstTeam));
                                 mapSides.get("map5finale")[1].setType(teamConcrete.get(secondTeam));
 
-                                for(Player p : getPlayers()){
-                                    if(!secondPlayers.contains(p.getName()) && !firstPlayers.contains(p.getName())){
+                                for (Player p : getPlayers()) {
+                                    if (!secondPlayers.contains(p.getName()) && !firstPlayers.contains(p.getName())) {
                                         ghostManager.addGhostPlayer(p.getName());
                                     }
                                 }
 
                                 Block block;
-                                for(int x = 1458; x <= 1554; x++){
-                                    for(int y = -57; y <= -39; y++){
-                                        for(int z = -415; z <= -402; z++){
-                                            block = world2.getBlockAt(x,y,z);
-                                            if(woolColours().contains(block.getType())){
+                                for (int x = 1458; x <= 1554; x++) {
+                                    for (int y = -57; y <= -39; y++) {
+                                        for (int z = -415; z <= -402; z++) {
+                                            block = world2.getBlockAt(x, y, z);
+                                            if (woolColours().contains(block.getType())) {
                                                 block.setType(teamConcrete.get(firstTeam));
                                             }
                                         }
                                     }
                                 }
 
-                                for(int x = 1458; x <= 1554; x++){
-                                    for(int y = -57; y <= -39; y++){
-                                        for(int z = -500; z <= -489; z++){
-                                            block = world2.getBlockAt(x,y,z);
-                                            if(woolColours().contains(block.getType())){
+                                for (int x = 1458; x <= 1554; x++) {
+                                    for (int y = -57; y <= -39; y++) {
+                                        for (int z = -500; z <= -489; z++) {
+                                            block = world2.getBlockAt(x, y, z);
+                                            if (woolColours().contains(block.getType())) {
                                                 block.setType(teamConcrete.get(secondTeam));
                                             }
                                         }
@@ -4824,7 +4915,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 }
                                 currentMode = "Push Point";
                                 for (Player player : getPlayers()) {
-                                    if(!ghostManager.getGhostPlayers().contains(player.getName())) {
+                                    if (!ghostManager.getGhostPlayers().contains(player.getName())) {
                                         PotionEffect PotionEffect = new PotionEffect(PotionEffectType.SLOW_FALLING, 90, 1, false, false);
                                         player.addPotionEffect(PotionEffect);
                                         player.setGameMode(GameMode.SURVIVAL);
@@ -4970,30 +5061,30 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 unselectedMeta.setDisplayName("§7§lNo Player.");
                                 unselected.setItemMeta(unselectedMeta);
 
-                                for(String team : TeamsConfig.get().getConfigurationSection("teams").getKeys(false)){
+                                for (String team : TeamsConfig.get().getConfigurationSection("teams").getKeys(false)) {
                                     Inventory inventory = Bukkit.createInventory(null, 36, "§f" + getTeamDisplayName(team) + "§f - §eSelect a kit!");
                                     inventory.setItem(11, tankKit);
                                     inventory.setItem(12, archerKit);
                                     inventory.setItem(13, duelistKit);
                                     inventory.setItem(14, healerKit);
                                     inventory.setItem(15, flankerKit);
-                                    for(int i = 20; i <= 24; i++){
+                                    for (int i = 20; i <= 24; i++) {
                                         inventory.setItem(i, unselected);
                                     }
                                     ppTeamKitInventories.put(team, inventory);
                                 }
                                 String team;
-                                for(String player : firstPlayers){
+                                for (String player : firstPlayers) {
                                     Player p = Bukkit.getPlayer(player);
-                                    if(p != null) {
-                                    team = PlayerConfig.get().getString("players." + p.getName() + ".team");
-                                    p.openInventory(ppTeamKitInventories.get(team));
+                                    if (p != null) {
+                                        team = PlayerConfig.get().getString("players." + p.getName() + ".team");
+                                        p.openInventory(ppTeamKitInventories.get(team));
                                     }
                                 }
 
-                                for(String player : secondPlayers){
+                                for (String player : secondPlayers) {
                                     Player p = Bukkit.getPlayer(player);
-                                    if(p != null) {
+                                    if (p != null) {
                                         team = PlayerConfig.get().getString("players." + p.getName() + ".team");
                                         p.openInventory(ppTeamKitInventories.get(team));
                                     }
@@ -5015,7 +5106,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 break;
                             case 0:
                                 playSoundAll(Sound.BLOCK_NOTE_BLOCK_BIT, 2);
-                                for(Integer[] blocks : ppWallDestroyers()){
+                                for (Integer[] blocks : ppWallDestroyers()) {
                                     Bukkit.getWorld("build").getBlockAt(blocks[0], -62, blocks[1]).setType(Material.REDSTONE_BLOCK);
                                     Bukkit.getWorld("build").getBlockAt(blocks[0], -62, blocks[1]).setType(Material.AIR);
                                 }
@@ -5027,7 +5118,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                                 || secondPlayers.contains(player.getName()))
                                         .toList();
 
-                                for(Player p : result){
+                                for (Player p : result) {
                                     giveRandomKit(p.getName());
                                 }
                                 playSoundAll(Sound.BLOCK_NOTE_BLOCK_BIT, 2);
@@ -5040,8 +5131,8 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 new BukkitRunnable() {
                                     @Override
                                     public void run() {
-                                        if(runningTimers.containsKey("pushpoint")) {
-                                            if(!pausedTimers.contains("pushpoint")) {
+                                        if (runningTimers.containsKey("pushpoint")) {
+                                            if (!pausedTimers.contains("pushpoint")) {
                                                 collectPlayersNearWalls(getPlayers());
                                                 try {
                                                     updateWallPositions();
@@ -5074,9 +5165,9 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         runningTimers.put("pushpointstart", new AbstractMap.SimpleEntry<>(task, 41));
     }
 
-    public void resetPushPointRound(){
+    public void resetPushPointRound() {
         World world = Bukkit.getWorld("build");
-        if(currentRound == 1) {
+        if (currentRound == 1) {
             playerKillCount.clear();
             for (Player p : getPlayers()) {
                 playerKillCount.put(p.getName(), 0);
@@ -5084,7 +5175,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         }
         playerSelectedTeleport.clear();
         ppTeamSelectedKits.clear();
-        for(String team : TeamsConfig.get().getConfigurationSection("teams").getKeys(false)){
+        for (String team : TeamsConfig.get().getConfigurationSection("teams").getKeys(false)) {
             ppTeamSelectedKits.put(team, new HashMap<>());
         }
         ppTeamKitInventories.clear();
@@ -5093,8 +5184,8 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         ItemMeta meta = stack.getItemMeta();
         meta.setItemModel(new NamespacedKey("amongus", "wall2"));
         stack.setItemMeta(meta);
-        for(int i = 0; i <= 3; i++){
-            loc = new Location(Bukkit.getWorld("build"), 1042.5 + (101*i),-52.65, -450.5);
+        for (int i = 0; i <= 3; i++) {
+            loc = new Location(Bukkit.getWorld("build"), 1042.5 + (101 * i), -52.65, -450.5);
 
             Chunk chunk = loc.getChunk();
             if (!chunk.isLoaded()) {
@@ -5138,7 +5229,6 @@ public final class Showdown2 extends JavaPlugin implements Listener {
             );
 
 
-
 //            mapSides.get("map" + (i+1))[0].setType(world.getBlockAt(872 + ((i+1) * 111) + (currentRound-1), -61, -392).getType());
 //            mapSides.get("map" + (i+1))[1].setType(world.getBlockAt(872 + ((i+1) * 111) + (currentRound-1), -61, -527).getType());
 //
@@ -5166,10 +5256,9 @@ public final class Showdown2 extends JavaPlugin implements Listener {
 //            }
 
 
-
             wall.setTransformation(newTransformation);
 
-            mapWalls.put(wall, "map" + (i+1));
+            mapWalls.put(wall, "map" + (i + 1));
 
             chunk = loc.getChunk();
             if (!chunk.isLoaded()) {
@@ -5177,7 +5266,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
             }
 
             TextDisplay text = world.spawn(loc.clone().add(0, 2, 0), TextDisplay.class);
-            text.setText(concreteChatColors.get(mapSides.get("map" + (i+1))[0].getType()) + "50.00% §f| " + concreteChatColors.get(mapSides.get("map" + (i+1))[1].getType()) + "50.00%");
+            text.setText(concreteChatColors.get(mapSides.get("map" + (i + 1))[0].getType()) + "50.00% §f| " + concreteChatColors.get(mapSides.get("map" + (i + 1))[1].getType()) + "50.00%");
             text.setBillboard(Display.Billboard.VERTICAL);
             text.setTransformation(transform);
             TextDisplay textPushers = world.spawn(loc.clone().add(0, 1.5, 0), TextDisplay.class);
@@ -5197,9 +5286,9 @@ public final class Showdown2 extends JavaPlugin implements Listener {
             ItemDisplay wall2 = world.spawn(loc, ItemDisplay.class);
             wall2.setItemStack(stack);
             wall2.setTransformation(newTransformation);
-            mapWalls.put(wall2, "map" + (i+1));
+            mapWalls.put(wall2, "map" + (i + 1));
             TextDisplay text2 = world.spawn(loc.clone().add(0, 2, 0), TextDisplay.class);
-            text2.setText(concreteChatColors.get(mapSides.get("map" + (i+1))[0].getType()) + "50.00% §f| " + concreteChatColors.get(mapSides.get("map" + (i+1))[1].getType()) + "50.00%");
+            text2.setText(concreteChatColors.get(mapSides.get("map" + (i + 1))[0].getType()) + "50.00% §f| " + concreteChatColors.get(mapSides.get("map" + (i + 1))[1].getType()) + "50.00%");
             text2.setBillboard(Display.Billboard.VERTICAL);
             text2.setTransformation(transform);
             TextDisplay textPushers2 = world.spawn(loc.clone().add(0, 1.5, 0), TextDisplay.class);
@@ -5219,9 +5308,9 @@ public final class Showdown2 extends JavaPlugin implements Listener {
             ItemDisplay wall3 = world.spawn(loc, ItemDisplay.class);
             wall3.setItemStack(stack);
             wall3.setTransformation(newTransformation);
-            mapWalls.put(wall3, "map" + (i+1));
+            mapWalls.put(wall3, "map" + (i + 1));
             TextDisplay text3 = world.spawn(loc.clone().add(0, 2, 0), TextDisplay.class);
-            text3.setText(concreteChatColors.get(mapSides.get("map" + (i+1))[0].getType()) + "50.00% §f| " + concreteChatColors.get(mapSides.get("map" + (i+1))[1].getType()) + "50.00%");
+            text3.setText(concreteChatColors.get(mapSides.get("map" + (i + 1))[0].getType()) + "50.00% §f| " + concreteChatColors.get(mapSides.get("map" + (i + 1))[1].getType()) + "50.00%");
             text3.setBillboard(Display.Billboard.VERTICAL);
             text3.setTransformation(transform);
             TextDisplay textPushers3 = world.spawn(loc.clone().add(0, 1.5, 0), TextDisplay.class);
@@ -5233,14 +5322,14 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         }
     }
 
-    public void resetPushPointFinale(){
+    public void resetPushPointFinale() {
 
         List<String> leaderteams = new ArrayList<>(plugin.sortByValue().keySet());
 //        String firstTeam = leaderteams.getFirst();
 //        String secondTeam = leaderteams.get(1);
 
         playerKillCount.clear();
-        for(Player p : getPlayers()) {
+        for (Player p : getPlayers()) {
             playerKillCount.put(p.getName(), 0);
         }
         playerSelectedTeleport.clear();
@@ -5486,6 +5575,11 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                     // get list of players for this team at this wall
                     Map<String, List<String>> teamPlayers = playersNearWalls.get(wall);
                     teamPlayers.computeIfAbsent(team, k -> new ArrayList<>()).add(playerName);
+
+                    if (gameRecaps.get(playerName) instanceof PushPointRecap push) {
+                        push.increaseTimeSpentPushing();
+                    }
+
                 }
             }
         }
@@ -5513,8 +5607,8 @@ public final class Showdown2 extends JavaPlugin implements Listener {
             Player p;
 
             if (!playersNearWalls.containsKey(wall)) {
-                for(String player : allPlayers) {
-                    if(Bukkit.getPlayer(player) != null) {
+                for (String player : allPlayers) {
+                    if (Bukkit.getPlayer(player) != null) {
                         p = Bukkit.getPlayer(player);
                         glowingEntities.setGlowing(wall, p, ChatColor.GRAY);
                         wallPushersTexts.get(wall).setText("");
@@ -5529,16 +5623,16 @@ public final class Showdown2 extends JavaPlugin implements Listener {
 
             wallPushersTexts.get(wall).setText(teamGlowColors.get(teamSide1).toString() + "⬤".repeat(pushers) + teamGlowColors.get(teamSide2).toString() + "⬤".repeat(opponents));
 
-            for(String player : allPlayers){
-                if(Bukkit.getPlayer(player) != null){
+            for (String player : allPlayers) {
+                if (Bukkit.getPlayer(player) != null) {
                     p = Bukkit.getPlayer(player);
-                    if(pushers > opponents) {
+                    if (pushers > opponents) {
                         glowingEntities.setGlowing(wall, p, teamGlowColors.get(teamSide1));
                     }
-                    if (opponents > pushers){
+                    if (opponents > pushers) {
                         glowingEntities.setGlowing(wall, p, teamGlowColors.get(teamSide2));
                     }
-                    if(diff == 0){
+                    if (diff == 0) {
                         glowingEntities.setGlowing(wall, p, ChatColor.GRAY);
                     }
                 }
@@ -5577,7 +5671,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                         Player player;
                         for (String playerName : pushersList) {
                             player = Bukkit.getPlayer(playerName);
-                            if(player != null){
+                            if (player != null) {
                                 player.playSound(player.getLocation(), Sound.ENTITY_SHULKER_HURT_CLOSED, 1F, 1F);
                             }
                         }
@@ -5609,7 +5703,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                         Player player;
                         for (String playerName : pushersList) {
                             player = Bukkit.getPlayer(playerName);
-                            if(player != null){
+                            if (player != null) {
                                 player.playSound(player.getLocation(), Sound.ENTITY_SHULKER_HURT_CLOSED, 1F, 1F);
                             }
                         }
@@ -5633,14 +5727,14 @@ public final class Showdown2 extends JavaPlugin implements Listener {
     }
 
     private double calculateMovementMultiplier(int advantage) {
-        if(incentivesActive.get("Speed")) {
-            return switch (advantage) {
-                case 1 -> finalPush ? 1.5 : 1.3;
-                case 2 -> finalPush ? 2.2 : 2.0;
-                case 3 -> finalPush ? 2.7 : 2.5;
-                default -> finalPush ? 3.1 : 2.8;
-            };
-        }
+//        if (incentivesActive.get("Speed")) {
+//            return switch (advantage) {
+//                case 1 -> finalPush ? 1.5 : 1.3;
+//                case 2 -> finalPush ? 2.2 : 2.0;
+//                case 3 -> finalPush ? 2.7 : 2.5;
+//                default -> finalPush ? 3.1 : 2.8;
+//            };
+//        }
         return switch (advantage) {
             case 1 -> finalPush ? 1.2 : 1.0;
             case 2 -> finalPush ? 1.9 : 1.7;
@@ -5685,7 +5779,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
     }
 
 
-    public void startCraftalot(){
+    public void startCraftalot() {
         currentRound = 1;
         pvpArenaManager.disablePvPArena();
         multiplier = GameOrderConfig.get().getDouble("multiplier");
@@ -5701,17 +5795,18 @@ public final class Showdown2 extends JavaPlugin implements Listener {
             int timeLeft = 61;
             Random r = new Random();
             String itemToCraft;
+
             @Override
             public void run() {
-                if(runningTimers.containsKey("craftalotstart")) {
+                if (runningTimers.containsKey("craftalotstart")) {
                     if (!pausedTimers.contains("craftalotstart")) {
                         timeLeft--;
                         runningTimers.get("craftalotstart").setValue(timeLeft);
                         bossBarBgTest();
-                        switch (timeLeft){
+                        switch (timeLeft) {
                             case 60:
-                                for(int x = 161; x <= 165; x++){
-                                    for(int y = 141; y <= 146; y++){
+                                for (int x = 161; x <= 165; x++) {
+                                    for (int y = 141; y <= 146; y++) {
                                         Bukkit.getWorld("build").getBlockAt(x, y, 834).setType(Material.BARRIER);
                                     }
                                 }
@@ -5744,7 +5839,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 startCustomPan("craft1");
                                 break;
                             case 52:
-                                if(currentRound == 1) {
+                                if (currentRound == 1) {
                                     for (Player player : Bukkit.getOnlinePlayers()) {
                                         player.sendTitle("\ue238", "", 20, 60, 20);
                                     }
@@ -5771,7 +5866,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                             case 13:
                                 teleportPlayers(TeleportConfig.get().getLocation("players.craftalot"), 0);
                                 teleportSpectators(TeleportConfig.get().getLocation("spectators.craftalot"), 0);
-                                for(Player player : getPlayers()){
+                                for (Player player : getPlayers()) {
                                     player.setGameMode(GameMode.SURVIVAL);
                                     ItemStack air = new ItemStack(Material.AIR);
                                     player.getInventory().clear();
@@ -5785,7 +5880,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                             case 5, 4, 3, 2, 1:
                                 playSoundAll(Sound.BLOCK_NOTE_BLOCK_BIT, 0.3F * (6 - timeLeft));
                                 for (Player player : Bukkit.getOnlinePlayers()) {
-                                    player.sendTitle("§c§l▶ " + timeLeft+ " ◀", "", 0, 20, 20);
+                                    player.sendTitle("§c§l▶ " + timeLeft + " ◀", "", 0, 20, 20);
                                 }
                                 break;
                             case 0:
@@ -5803,8 +5898,13 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                     PotionEffect = new PotionEffect(PotionEffectType.NIGHT_VISION, 12000, 1, false, false);
                                     player.addPotionEffect(PotionEffect);
                                 }
-                                for(int x = 161; x <= 165; x++){
-                                    for(int y = 141; y <= 146; y++){
+
+                                for (String player : PlayerConfig.get().getConfigurationSection("players").getKeys(false)) {
+                                    gameRecaps.put(player, new CraftalotRecap(plugin, player));
+                                }
+
+                                for (int x = 161; x <= 165; x++) {
+                                    for (int y = 141; y <= 146; y++) {
                                         Bukkit.getWorld("build").getBlockAt(x, y, 834).setType(Material.AIR);
                                     }
                                 }
@@ -5828,7 +5928,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         runningTimers.put("craftalotstart", new AbstractMap.SimpleEntry<>(task, 61));
     }
 
-    public void startCraftalotFinale(){
+    public void startCraftalotFinale() {
         fillVotingSpace(2);
         setPreviousPlacements();
         List<String> leaderteams = new ArrayList<>(plugin.sortByValue().keySet());
@@ -5843,17 +5943,18 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         resetModeFullPoints();
         BukkitTask task = new BukkitRunnable() {
             int timeLeft = 41;
+
             @Override
             public void run() {
-                if(runningTimers.containsKey("craftalotstart")) {
+                if (runningTimers.containsKey("craftalotstart")) {
                     if (!pausedTimers.contains("craftalotstart")) {
                         timeLeft--;
                         runningTimers.get("craftalotstart").setValue(timeLeft);
                         bossBarBgTest();
-                        switch (timeLeft){
+                        switch (timeLeft) {
                             case 40:
-                                for(int z = 714; z <= 724; z++){
-                                    for(int y = 134; y <= 137; y++){
+                                for (int z = 714; z <= 724; z++) {
+                                    for (int y = 134; y <= 137; y++) {
                                         Bukkit.getWorld("build").getBlockAt(1360, y, z).setType(Material.BARRIER);
                                     }
                                 }
@@ -5869,15 +5970,15 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                     throw new RuntimeException(e);
                                 }
 
-                                for(Player p : getPlayers()){
-                                    if(!secondPlayers.contains(p.getName()) && !firstPlayers.contains(p.getName())){
+                                for (Player p : getPlayers()) {
+                                    if (!secondPlayers.contains(p.getName()) && !firstPlayers.contains(p.getName())) {
                                         ghostManager.addGhostPlayer(p.getName());
                                     }
                                 }
 
                                 currentMode = "Craftalot";
                                 for (Player player : getPlayers()) {
-                                    if(!ghostManager.getGhostPlayers().contains(player.getName())) {
+                                    if (!ghostManager.getGhostPlayers().contains(player.getName())) {
                                         PotionEffect PotionEffect = new PotionEffect(PotionEffectType.SLOW_FALLING, 90, 1, false, false);
                                         player.addPotionEffect(PotionEffect);
                                         player.setGameMode(GameMode.SURVIVAL);
@@ -5915,9 +6016,9 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 playSoundAll(Sound.BLOCK_NOTE_BLOCK_BIT, 1);
                                 sendTimerInfo("[§c§l!§8] §7Game Starting in §c§l10 seconds...");
                                 Player playerTeam1, playerTeam2;
-                                for(String player : firstPlayers){
-                                    for(String player2 : secondPlayers){
-                                        if(Bukkit.getPlayer(player) != null && Bukkit.getPlayer(player2) != null){
+                                for (String player : firstPlayers) {
+                                    for (String player2 : secondPlayers) {
+                                        if (Bukkit.getPlayer(player) != null && Bukkit.getPlayer(player2) != null) {
                                             playerTeam1 = Bukkit.getPlayer(player);
                                             playerTeam2 = Bukkit.getPlayer(player2);
                                             playerTeam1.hidePlayer(plugin, playerTeam2);
@@ -5929,7 +6030,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                             case 5, 4, 3, 2, 1:
                                 playSoundAll(Sound.BLOCK_NOTE_BLOCK_BIT, 0.3F * (6 - timeLeft));
                                 for (Player player : Bukkit.getOnlinePlayers()) {
-                                    player.sendTitle("§c§l▶ " + timeLeft+ " ◀", "", 0, 20, 20);
+                                    player.sendTitle("§c§l▶ " + timeLeft + " ◀", "", 0, 20, 20);
                                 }
                                 break;
                             case 0:
@@ -5937,7 +6038,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 playMusicAll(Sound.MUSIC_DISC_FAR);
                                 for (Player player : getPlayers()) {
                                     player.sendTitle("§a§l▶ CRAFT! ◀", "§7Speak to Edguard.", 0, 40, 0);
-                                    if(!ghostManager.getGhostPlayers().contains(player.getName())) {
+                                    if (!ghostManager.getGhostPlayers().contains(player.getName())) {
                                         player.getInventory().clear();
                                         for (int i = 0; i <= 3; i++) {
                                             player.getInventory().addItem(craftalotKit()[i]);
@@ -5949,8 +6050,8 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                     PotionEffect = new PotionEffect(PotionEffectType.NIGHT_VISION, 12000, 1, false, false);
                                     player.addPotionEffect(PotionEffect);
                                 }
-                                for(int z = 714; z <= 724; z++){
-                                    for(int y = 134; y <= 137; y++){
+                                for (int z = 714; z <= 724; z++) {
+                                    for (int y = 134; y <= 137; y++) {
                                         Bukkit.getWorld("build").getBlockAt(1360, y, z).setType(Material.AIR);
                                     }
                                 }
@@ -6009,7 +6110,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
     }
 
 
-    public void setupCraftlist(){
+    public void setupCraftlist() {
         craftList.clear();
         BukkitTask task = new BukkitRunnable() {
             int timeLeft = 311;
@@ -6058,7 +6159,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 playSoundAll(Sound.ENTITY_VILLAGER_YES, 1F);
                                 break;
                         }
-                        if(timeLeft == 219){
+                        if (timeLeft == 219) {
                             List<String> easyCrafts = CraftalotConfig.get().getStringList("craftlist.0");
                             Collections.shuffle(easyCrafts);
                             easyCrafts.add("[COMPLETE]");
@@ -6084,7 +6185,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         runningTimers.put("craftlist", new AbstractMap.SimpleEntry<>(task, 290));
     }
 
-    public void setupFinaleCraftlist(){
+    public void setupFinaleCraftlist() {
         finaleCraftList.clear();
         BukkitTask task = new BukkitRunnable() {
             int timeLeft = 311;
@@ -6133,7 +6234,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 playSoundAll(Sound.ENTITY_VILLAGER_YES, 1F);
                                 break;
                         }
-                        if(timeLeft == 219){
+                        if (timeLeft == 219) {
                             plugin.runningTimers.remove("craftlist");
                             cancel();
                         }
@@ -6147,13 +6248,13 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         runningTimers.put("craftlist", new AbstractMap.SimpleEntry<>(task, 290));
     }
 
-    public void resetCraftalot(){
+    public void resetCraftalot() {
         craftDifficultyLists.clear();
         itemsToCraft.clear();
         itemToCraft.clear();
         craftLists.clear();
         playerCrafts.clear();
-        for(Player player : getPlayers()) {
+        for (Player player : getPlayers()) {
             playerCrafts.put(player.getName(), Arrays.asList(0, 0, 0));
             itemToCraft.put(player.getName(), "");
             itemsToCraft.put(player.getName(), new ArrayList<>());
@@ -6175,7 +6276,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         return result.toString().trim();
     }
 
-    public void startBridgeBuilders(){
+    public void startBridgeBuilders() {
         currentRound = 1;
         pvpArenaManager.disablePvPArena();
         multiplier = GameOrderConfig.get().getDouble("multiplier");
@@ -6189,9 +6290,10 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         timerLabel = "Game Explanation:";
         BukkitTask task = new BukkitRunnable() {
             int timeLeft = 61;
+
             @Override
             public void run() {
-                if(runningTimers.containsKey("bridgebuildersstart")) {
+                if (runningTimers.containsKey("bridgebuildersstart")) {
                     if (!pausedTimers.contains("bridgebuildersstart")) {
                         timeLeft--;
                         runningTimers.get("bridgebuildersstart").setValue(timeLeft);
@@ -6202,7 +6304,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 teleportSpectators(TeleportConfig.get().getLocation("spectators.bridgebuilders"), 5);
                                 resetBridgeBuilders();
                                 resetModePoints();
-                                for(String team : TeamsConfig.get().getConfigurationSection("teams").getKeys(false)){
+                                for (String team : TeamsConfig.get().getConfigurationSection("teams").getKeys(false)) {
                                     bbModes.put(team, "Start");
                                 }
                                 break;
@@ -6214,7 +6316,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 }
                                 currentMode = "Bridge Builders";
                                 addToGameOrder(currentMode);
-                                for(Player p : Bukkit.getOnlinePlayers()){
+                                for (Player p : Bukkit.getOnlinePlayers()) {
                                     Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "usc setScoreboard " + p.getName() + " BridgeBuilders");
                                 }
                                 for (Player player : getPlayers()) {
@@ -6234,7 +6336,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 }
                                 break;
                             case 52:
-                                if(currentRound == 1) {
+                                if (currentRound == 1) {
                                     for (Player player : Bukkit.getOnlinePlayers()) {
                                         player.sendTitle("\uD83C\uDF45", "", 20, 60, 20);
                                     }
@@ -6255,12 +6357,12 @@ public final class Showdown2 extends JavaPlugin implements Listener {
 
 
                                 World world = Bukkit.getWorld("build");
-                                for(int x = 0; x < 8; x++){
-                                    for(int z = 0; z < 6; z++){
+                                for (int x = 0; x < 8; x++) {
+                                    for (int z = 0; z < 6; z++) {
 
-                                        for(int x2 = 234+(35*x); x2 <= 240+(35*x); x2++){
-                                            for(int y2 = -21; y2 <= -12; y2++){
-                                                for(int z2 = 663-(38*z); z2 <= 677 - (38*z); z2++){
+                                        for (int x2 = 234 + (35 * x); x2 <= 240 + (35 * x); x2++) {
+                                            for (int y2 = -21; y2 <= -12; y2++) {
+                                                for (int z2 = 663 - (38 * z); z2 <= 677 - (38 * z); z2++) {
                                                     world.getBlockAt(x2, y2, z2).setType(Material.AIR);
                                                 }
                                             }
@@ -6285,7 +6387,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                             case 13:
                                 teamTeleport("bridgebuilders", 0);
                                 teleportSpectators(TeleportConfig.get().getLocation("spectators.bridgebuilders"), 0);
-                                for(Player player : getPlayers()){
+                                for (Player player : getPlayers()) {
                                     player.setGameMode(GameMode.SURVIVAL);
                                     ItemStack air = new ItemStack(Material.AIR);
                                     player.getInventory().clear();
@@ -6294,7 +6396,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 break;
                             case 10:
                                 playSoundAll(Sound.BLOCK_NOTE_BLOCK_BIT, 1);
-                                sendTimerInfo("");
+                                sendTimerInfo("[§c§l!§8] §7Game Starting in §c§l10 seconds...");
                                 break;
                             case 5, 4, 3, 2, 1:
                                 playSoundAll(Sound.BLOCK_NOTE_BLOCK_BIT, 0.3F * (6 - timeLeft));
@@ -6309,18 +6411,22 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                     player.setGameMode(GameMode.SURVIVAL);
                                     player.setAllowFlight(true);
                                     player.sendTitle("§a§l▶ BUILD! ◀", "", 0, 40, 0);
-                                    for(Material block : getBridgeBlocks(0, PlayerConfig.get().getString("players." + player.getName() + ".team"))) {
+                                    for (Material block : getBridgeBlocks(0, PlayerConfig.get().getString("players." + player.getName() + ".team"))) {
                                         player.getInventory().addItem(new ItemStack(block, 64));
                                     }
                                 }
 
+                                for (String player : PlayerConfig.get().getConfigurationSection("players").getKeys(false)) {
+                                    gameRecaps.put(player, new BridgeBuildersRecap(plugin, player));
+                                }
+
                                 List<String> teams = new ArrayList<>();
-                                for(Player player : getPlayers()){
-                                    if(!teams.contains(PlayerConfig.get().getString("players." + player.getName() + ".team"))){
+                                for (Player player : getPlayers()) {
+                                    if (!teams.contains(PlayerConfig.get().getString("players." + player.getName() + ".team"))) {
                                         teams.add(PlayerConfig.get().getString("players." + player.getName() + ".team"));
                                     }
                                 }
-                                for(String team : teams) {
+                                for (String team : teams) {
                                     plugin.buildTimeStamps.put(team, 0);
                                 }
                                 targetTime = 0;
@@ -6329,7 +6435,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 runningTimers.remove("bridgebuildersstart");
                                 cancel();
 
-                                for(String team : TeamsConfig.get().getConfigurationSection("teams").getKeys(false)){
+                                for (String team : TeamsConfig.get().getConfigurationSection("teams").getKeys(false)) {
                                     bbModes.put(team, "Build");
                                 }
                                 break;
@@ -6347,7 +6453,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         runningTimers.put("bridgebuildersstart", new AbstractMap.SimpleEntry<>(task, 61));
     }
 
-    public void startBridgeBuildersFinale(){
+    public void startBridgeBuildersFinale() {
         fillVotingSpace(0);
         setPreviousPlacements();
         List<String> leaderteams = new ArrayList<>(plugin.sortByValue().keySet());
@@ -6360,9 +6466,10 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         resetModeFullPoints();
         BukkitTask task = new BukkitRunnable() {
             int timeLeft = 41;
+
             @Override
             public void run() {
-                if(runningTimers.containsKey("bridgebuildersstart")) {
+                if (runningTimers.containsKey("bridgebuildersstart")) {
                     if (!pausedTimers.contains("bridgebuildersstart")) {
                         timeLeft--;
                         runningTimers.get("bridgebuildersstart").setValue(timeLeft);
@@ -6381,15 +6488,15 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                     throw new RuntimeException(e);
                                 }
 
-                                for(Player p : getPlayers()){
-                                    if(!secondPlayers.contains(p.getName()) && !firstPlayers.contains(p.getName())){
+                                for (Player p : getPlayers()) {
+                                    if (!secondPlayers.contains(p.getName()) && !firstPlayers.contains(p.getName())) {
                                         ghostManager.addGhostPlayer(p.getName());
                                     }
                                 }
 
                                 currentMode = "Bridge Builders";
                                 for (Player player : getPlayers()) {
-                                    if(!ghostManager.getGhostPlayers().contains(player.getName())) {
+                                    if (!ghostManager.getGhostPlayers().contains(player.getName())) {
                                         PotionEffect PotionEffect = new PotionEffect(PotionEffectType.SLOW_FALLING, 90, 1, false, false);
                                         player.addPotionEffect(PotionEffect);
                                         player.setGameMode(GameMode.ADVENTURE);
@@ -6417,12 +6524,12 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 }
 
                                 World world = Bukkit.getWorld("build");
-                                for(int x = 0; x < 2; x++){
-                                    for(int z = 0; z < 3; z++){
+                                for (int x = 0; x < 2; x++) {
+                                    for (int z = 0; z < 3; z++) {
 
-                                        for(int x2 = 2040+(35*x); x2 <= 2046+(35*x); x2++){
-                                            for(int y2 = -37; y2 <= -28; y2++){
-                                                for(int z2 = 903-(38*z); z2 <= 916 - (38*z); z2++){
+                                        for (int x2 = 2040 + (35 * x); x2 <= 2046 + (35 * x); x2++) {
+                                            for (int y2 = -37; y2 <= -28; y2++) {
+                                                for (int z2 = 903 - (38 * z); z2 <= 916 - (38 * z); z2++) {
                                                     world.getBlockAt(x2, y2, z2).setType(Material.AIR);
                                                 }
                                             }
@@ -6443,11 +6550,11 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 break;
                             case 10:
                                 playSoundAll(Sound.BLOCK_NOTE_BLOCK_BIT, 1);
-                                sendTimerInfo("");
+                                sendTimerInfo("[§c§l!§8] §7Game Starting in §c§l10 seconds...");
                                 Player playerTeam1, playerTeam2;
-                                for(String player : firstPlayers){
-                                    for(String player2 : secondPlayers){
-                                        if(Bukkit.getPlayer(player) != null && Bukkit.getPlayer(player2) != null){
+                                for (String player : firstPlayers) {
+                                    for (String player2 : secondPlayers) {
+                                        if (Bukkit.getPlayer(player) != null && Bukkit.getPlayer(player2) != null) {
                                             playerTeam1 = Bukkit.getPlayer(player);
                                             playerTeam2 = Bukkit.getPlayer(player2);
                                             playerTeam1.hidePlayer(plugin, playerTeam2);
@@ -6466,25 +6573,25 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 playSoundAll(Sound.BLOCK_NOTE_BLOCK_BIT, 2);
                                 playMusicAll(Sound.MUSIC_DISC_CHIRP);
                                 for (Player player : getPlayers()) {
-                                    if(!ghostManager.getGhostPlayers().contains(player.getName())) {
+                                    if (!ghostManager.getGhostPlayers().contains(player.getName())) {
                                         player.setGameMode(GameMode.SURVIVAL);
                                     }
                                     player.setAllowFlight(true);
                                     player.sendTitle("§a§l▶ BUILD! ◀", "", 0, 40, 0);
-                                    if(firstPlayers.contains(player.getName()) || secondPlayers.contains(player.getName())) {
-                                        for(Material block : getBridgeBlocksFinale(0, PlayerConfig.get().getString("players." + player.getName() + ".team"))) {
+                                    if (firstPlayers.contains(player.getName()) || secondPlayers.contains(player.getName())) {
+                                        for (Material block : getBridgeBlocksFinale(0, PlayerConfig.get().getString("players." + player.getName() + ".team"))) {
                                             player.getInventory().addItem(new ItemStack(block, 64));
                                         }
                                     }
                                 }
 
                                 List<String> teams = new ArrayList<>();
-                                for(Player player : getPlayers()){
-                                    if(!teams.contains(PlayerConfig.get().getString("players." + player.getName() + ".team"))){
+                                for (Player player : getPlayers()) {
+                                    if (!teams.contains(PlayerConfig.get().getString("players." + player.getName() + ".team"))) {
                                         teams.add(PlayerConfig.get().getString("players." + player.getName() + ".team"));
                                     }
                                 }
-                                for(String team : teams) {
+                                for (String team : teams) {
                                     plugin.buildTimeStamps.put(team, 0);
                                 }
 
@@ -6507,7 +6614,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         runningTimers.put("bridgebuildersstart", new AbstractMap.SimpleEntry<>(task, 61));
     }
 
-    public void resetBridgeBuilders(){
+    public void resetBridgeBuilders() {
         bridgeTally.clear();
         bridgeCheckpoints.clear();
         bridgeJumpCheckpoints.clear();
@@ -6515,15 +6622,15 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         bridgeCourseTimes.clear();
         teamCheckpoints.clear();
 
-        for(int i = 1; i <= 7; i++){
+        for (int i = 1; i <= 7; i++) {
             bridgeCheckpoints.put(i, 1);
         }
 
-        for(int i = 1; i <= 7; i++){
+        for (int i = 1; i <= 7; i++) {
             bridgeJumpCheckpoints.put(i, 1);
         }
 
-        for(int i = 1; i <= 7; i++){
+        for (int i = 1; i <= 7; i++) {
             List<String> list = new ArrayList<>();
             bridgeJumpRegister.put(i, list);
         }
@@ -6535,12 +6642,12 @@ public final class Showdown2 extends JavaPlugin implements Listener {
 
     }
 
-    public void resetCrumbleClash(){
+    public void resetCrumbleClash() {
         currentSpleef = "&fWaiting..";
         deadPlayers.clear();
         deadTeams.clear();
         crumbleBlockRecords.clear();
-        if(currentRound == 1) {
+        if (currentRound == 1) {
             playerKillCount.clear();
             for (Player player : getPlayers()) {
                 playerKillCount.put(player.getName(), 0);
@@ -6550,7 +6657,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         // Reset Stuff
     }
 
-    public List<ItemStack> getCrumbleKits(int map){
+    public List<ItemStack> getCrumbleKits(int map) {
         List<ItemStack> kit = new ArrayList<>();
 
 
@@ -6562,7 +6669,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         ItemStack item;
         ItemMeta meta;
 
-        switch (map){
+        switch (map) {
             case 1:
                 item = new ItemStack(Material.DIAMOND_PICKAXE);
                 meta = item.getItemMeta();
@@ -6742,7 +6849,9 @@ public final class Showdown2 extends JavaPlugin implements Listener {
 
         if (currentBlocks.isEmpty()) return;
 
-        if(plugin.ghostManager.getGhostPlayers().contains(player.getName())) { return; }
+        if (plugin.ghostManager.getGhostPlayers().contains(player.getName())) {
+            return;
+        }
 
         Map<Block, Long> playerLastDecay = lastDecayTime.computeIfAbsent(uuid, k -> new HashMap<>());
 
@@ -6770,18 +6879,19 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         }
     }
 
-    public void giveCrumbleKits(int map){
+    public void giveCrumbleKits(int map) {
         BukkitTask task = new BukkitRunnable() {
             int timeLeft = 0;
             ItemStack[] armour;
             ItemStack item;
+
             @Override
             public void run() {
-                if(runningTimers.containsKey("crumblekit")) {
+                if (runningTimers.containsKey("crumblekit")) {
                     if (!pausedTimers.contains("crumblekit")) {
                         runningTimers.get("crumblekit").setValue(timeLeft);
-                        if(timeLeft < getCrumbleKits(map).size()){
-                            for(Player p : getPlayers()) {
+                        if (timeLeft < getCrumbleKits(map).size()) {
+                            for (Player p : getPlayers()) {
                                 p.setCooldown(Material.SNOWBALL, 1);
                                 if (!ghostManager.getGhostPlayers().contains(p.getName())) {
                                     item = getCrumbleKits(map).get(timeLeft);
@@ -6804,7 +6914,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 }
                             }
                         }
-                        if(timeLeft == 5){
+                        if (timeLeft == 5) {
                             runningTimers.remove("crumblekit");
                             cancel();
                         }
@@ -6820,7 +6930,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         runningTimers.put("crumblekit", new AbstractMap.SimpleEntry<>(task, 0));
     }
 
-    public List<ItemStack> getVotingItemBoxItems(){
+    public List<ItemStack> getVotingItemBoxItems() {
 
         List<ItemStack> items = new ArrayList<>();
 
@@ -6837,7 +6947,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
 
         items.add(item);
 
-        if(votingMode.equals("walk")) {
+        if (votingMode.equals("walk")) {
 
             item = new ItemStack(Material.POTION);
             pMeta = (PotionMeta) item.getItemMeta();
@@ -6858,7 +6968,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         return items;
     }
 
-    public List<ItemStack> getItemBoxItems(int index){
+    public List<ItemStack> getItemBoxItems(int index) {
 
         List<ItemStack> items = new ArrayList<>();
 
@@ -6866,7 +6976,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         PotionMeta pMeta;
         ItemMeta meta;
 
-        switch(index){
+        switch (index) {
             case 0, 1, 4:
                 item = new ItemStack(Material.POTION);
                 pMeta = (PotionMeta) item.getItemMeta();
@@ -6943,7 +7053,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         Random rand = new Random();
         ItemStack item = null;
 
-        if(currentMode.equals("Crumble Clash")) {
+        if (currentMode.equals("Crumble Clash")) {
             List<String> maps = new ArrayList<>(crumbleMaps.values());
 
             for (int index = 0; index < maps.size(); index++) {
@@ -6959,7 +7069,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                 }
             }
         }
-        if(votingEnabled){
+        if (votingEnabled) {
             List<ItemStack> items = getVotingItemBoxItems();
             if (items == null || items.isEmpty()) {
                 return;
@@ -7033,7 +7143,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
     }
 
 
-    public void startCrumbleClash(){
+    public void startCrumbleClash() {
         pvpArenaManager.disablePvPArena();
         ccRoundStarted = false;
         multiplier = GameOrderConfig.get().getDouble("multiplier");
@@ -7042,7 +7152,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         setPreviousPlacements();
         plugin.shopAllowed = false;
         clearInventories();
-        if(currentRound == 1){
+        if (currentRound == 1) {
             resetCrumbleMapsConfig();
             resetModeFullPoints();
             MapsPlayedConfig.get().set("maps.Crumble Clash", new ArrayList<>());
@@ -7050,25 +7160,26 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         }
 
         targetTime = 11;
-        if(currentRound == 1) {
+        if (currentRound == 1) {
             timerLabel = "Game Explanation:";
         } else {
             timerLabel = "Starting Round:";
         }
         BukkitTask task = new BukkitRunnable() {
             int timeLeft = 61;
+
             @Override
             public void run() {
-                if(runningTimers.containsKey("crumbleclashstart")) {
+                if (runningTimers.containsKey("crumbleclashstart")) {
                     if (!pausedTimers.contains("crumbleclashstart")) {
                         timeLeft--;
                         runningTimers.get("crumbleclashstart").setValue(timeLeft);
                         bossBarBgTest();
                         switch (timeLeft) {
                             case 60:
-                                for(int x = 0; x < 85; x++){
-                                    for(int z = 0; z <= 84; z++){
-                                        Bukkit.getWorld("build").getBlockAt(108-x, 194, 458+z).setType(Material.BARRIER);
+                                for (int x = 0; x < 85; x++) {
+                                    for (int z = 0; z <= 84; z++) {
+                                        Bukkit.getWorld("build").getBlockAt(108 - x, 194, 458 + z).setType(Material.BARRIER);
                                     }
                                 }
                                 for (Player p : getPlayers()) {
@@ -7088,7 +7199,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                     throw new RuntimeException(e);
                                 }
                                 for (Player player : getPlayers()) {
-                                    if(currentRound == 1) {
+                                    if (currentRound == 1) {
                                         ItemStack pumpkin = new ItemStack(Material.CARVED_PUMPKIN);
                                         player.getInventory().clear();
                                         player.getInventory().setHelmet(pumpkin);
@@ -7097,12 +7208,12 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                     }
                                     ghostManager.removeGhostPlayer(player.getName());
                                 }
-                                if(currentRound == 1){
+                                if (currentRound == 1) {
                                     startCustomPan("clash1");
                                 }
                                 break;
                             case 52:
-                                if(currentRound == 1) {
+                                if (currentRound == 1) {
                                     for (Player player : Bukkit.getOnlinePlayers()) {
                                         player.sendTitle("\uD83E\uDD6C", "", 20, 40, 20);
                                     }
@@ -7111,10 +7222,10 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 break;
                             case 44:
                                 playSoundAll(Sound.ENTITY_ALLAY_AMBIENT_WITHOUT_ITEM, 1);
-                                if(currentRound == 2) {
+                                if (currentRound == 2) {
                                     sendGameInfo("§b§lCrumble Clash §c§lROUND §c§l" + currentRound, "Now you understand it. Let's do it again!");
                                     timeLeft = 17;
-                                } else if(currentRound == 3) {
+                                } else if (currentRound == 3) {
                                     sendGameInfo("§b§lCrumble Clash §c§lROUND §c§l" + currentRound, "Final round.. §ulock in.");
                                     timeLeft = 17;
                                 } else {
@@ -7122,7 +7233,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 }
                                 break;
                             case 41:
-                                if(currentRound == 1){
+                                if (currentRound == 1) {
                                     startCustomPan("clash2");
                                 }
                                 break;
@@ -7131,7 +7242,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 sendGameInfo("§e§lɢᴀᴍᴇ ɪɴғᴏ", "There are many ways to play! Vote for the mode you wish to play each round by standing in it's area. Each mode with different a spin on the classic game of spleef.");
                                 break;
                             case 27:
-                                if(currentRound == 1){
+                                if (currentRound == 1) {
                                     startCustomPan("clash3");
                                 }
                                 break;
@@ -7140,7 +7251,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 sendGameInfo("§e§lɢᴀᴍᴇ ɪɴғᴏ", "Your individual placement will determine the game, its last team standing wins! Good luck.");
                                 break;
                             case 13:
-                                if(currentRound == 1){
+                                if (currentRound == 1) {
                                     for (Player player : getPlayers()) {
                                         ItemStack air = new ItemStack(Material.AIR);
                                         player.getInventory().clear();
@@ -7199,14 +7310,15 @@ public final class Showdown2 extends JavaPlugin implements Listener {
 
         CrumbleKillData existing = crumbleKillTracker.get(player.getName());
 
-        if (Objects.equals(PlayerConfig.get().getString("players." + player.getName() + ".team"), PlayerConfig.get().getString("players." + closest.attacker + ".team"))) return;
+        if (Objects.equals(PlayerConfig.get().getString("players." + player.getName() + ".team"), PlayerConfig.get().getString("players." + closest.attacker + ".team")))
+            return;
 
         if (existing == null || closest.time > existing.time) {
             crumbleKillTracker.put(player.getName(), new CrumbleKillData(closest.attacker, closest.time));
         }
     }
 
-    public void startCrumbleClashFinale(){
+    public void startCrumbleClashFinale() {
 
         List<String> leaderteams = new ArrayList<>(plugin.sortByValue().keySet());
         String firstTeam = leaderteams.getFirst();
@@ -7221,18 +7333,19 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         resetModeFullPoints();
         BukkitTask task = new BukkitRunnable() {
             int timeLeft = 41;
+
             @Override
             public void run() {
-                if(runningTimers.containsKey("crumbleclashstart")) {
+                if (runningTimers.containsKey("crumbleclashstart")) {
                     if (!pausedTimers.contains("crumbleclashstart")) {
                         timeLeft--;
                         runningTimers.get("crumbleclashstart").setValue(timeLeft);
                         bossBarBgTest();
                         switch (timeLeft) {
                             case 40:
-                                for(int x = 0; x < 85; x++){
-                                    for(int z = 0; z <= 84; z++){
-                                        Bukkit.getWorld("build").getBlockAt(108-x, 194, 458+z).setType(Material.BARRIER);
+                                for (int x = 0; x < 85; x++) {
+                                    for (int z = 0; z <= 84; z++) {
+                                        Bukkit.getWorld("build").getBlockAt(108 - x, 194, 458 + z).setType(Material.BARRIER);
                                     }
                                 }
                                 for (Player p : getPlayers()) {
@@ -7251,14 +7364,14 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                     throw new RuntimeException(e);
                                 }
 
-                                for(Player p : getPlayers()){
-                                    if(!secondPlayers.contains(p.getName()) && !firstPlayers.contains(p.getName())){
+                                for (Player p : getPlayers()) {
+                                    if (!secondPlayers.contains(p.getName()) && !firstPlayers.contains(p.getName())) {
                                         ghostManager.addGhostPlayer(p.getName());
                                     }
                                 }
 
                                 for (Player player : getPlayers()) {
-                                    if(!ghostManager.getGhostPlayers().contains(player.getName())) {
+                                    if (!ghostManager.getGhostPlayers().contains(player.getName())) {
                                         PotionEffect PotionEffect = new PotionEffect(PotionEffectType.SLOW_FALLING, 120, 1, false, false);
                                         player.addPotionEffect(PotionEffect);
                                         player.setGameMode(GameMode.SURVIVAL);
@@ -7270,11 +7383,11 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 playSoundAll(Sound.ENTITY_ALLAY_AMBIENT_WITHOUT_ITEM, 1);
                                 for (Player player : Bukkit.getOnlinePlayers()) {
                                     messagePlayer(player, """
-                                        §8
-                                        §8
-                                        §r⏳ §eCrumble Clash Finale! Outwit your opponent and be the last team on the platform.
-                                        §8
-                                        """);
+                                            §8
+                                            §8
+                                            §r⏳ §eCrumble Clash Finale! Outwit your opponent and be the last team on the platform.
+                                            §8
+                                            """);
                                     player.sendTitle("§a§lLast Team", "§a§lStanding.", 0, 40, 20);
                                 }
                                 break;
@@ -7316,11 +7429,11 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         while (positions.size() < amount && attempts < maxAttempts) {
             double x = 0;
             double z = 0;
-            if(currentMode.equals("Crumble Clash")){
+            if (currentMode.equals("Crumble Clash")) {
                 x = 66 + (ranX.nextDouble() * 2 * radius - radius);
                 z = 500 + (ranZ.nextDouble() * 2 * radius - radius);
             }
-            if(votingEnabled){
+            if (votingEnabled) {
                 x = 208 + (ranX.nextDouble() * 2 * radius - radius);
                 z = 734 + (ranZ.nextDouble() * 2 * radius - radius);
             }
@@ -7344,7 +7457,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         return positions;
     }
 
-    public void crumbleClashModeIterator(){
+    public void crumbleClashModeIterator() {
         List<Integer> ccMaps = new ArrayList<>();
 
 
@@ -7354,11 +7467,11 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         int mapZ = -10;
         World world = Bukkit.getWorld("build");
         Location loc = txtLeftLoc;
-        for(int i = 0; i < 5; i+=2) {
-            if(i == 2){
+        for (int i = 0; i < 5; i += 2) {
+            if (i == 2) {
                 loc = txtMiddleLoc;
             }
-            if(i == 4){
+            if (i == 4) {
                 loc = txtRightLoc;
             }
             mapTitles.add(world.spawn(loc, TextDisplay.class));
@@ -7375,12 +7488,12 @@ public final class Showdown2 extends JavaPlugin implements Listener {
 
             mapTitles.get(i).setTransformation(transform);
 
-            loc = loc.clone().subtract(0,1,0);
+            loc = loc.clone().subtract(0, 1, 0);
 
             mapTitles.add(world.spawn(loc, TextDisplay.class));
-            mapTitles.get(i+1).setSeeThrough(true);
-            mapTitles.get(i+1).setText("§7§l???");
-            mapTitles.get(i+1).setBillboard(Display.Billboard.VERTICAL);
+            mapTitles.get(i + 1).setSeeThrough(true);
+            mapTitles.get(i + 1).setText("§7§l???");
+            mapTitles.get(i + 1).setBillboard(Display.Billboard.VERTICAL);
             Quaternionf quat2 = new Quaternionf();
             Transformation transform2 = new Transformation(
                     new Vector3f(0, 0, 0),
@@ -7389,9 +7502,9 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                     quat2
             );
 
-            mapTitles.get(i+1).setTransformation(transform2);
+            mapTitles.get(i + 1).setTransformation(transform2);
         }
-        if(currentRound == 1){
+        if (currentRound == 1) {
             currentCrumbleList.clear();
             currentCrumbleList.addAll(crumbleMaps.keySet());
         }
@@ -7411,23 +7524,24 @@ public final class Showdown2 extends JavaPlugin implements Listener {
 
         BukkitTask task = new BukkitRunnable() {
             int timeLeft = 331;
+
             @Override
             public void run() {
-                if(runningTimers.containsKey("crumbleclash")) {
+                if (runningTimers.containsKey("crumbleclash")) {
                     if (!pausedTimers.contains("crumbleclash")) {
                         timeLeft--;
                         runningTimers.get("crumbleclash").setValue(timeLeft);
                         bossBarBgTest();
-                        if((timeLeft <= 225
-                                && timeLeft % 45 == 0)
-                                || timeLeft == 260){
-                            for(Player p : getPlayers()){
-                                if(!deadPlayers.contains(p.getName()) && !ghostManager.getGhostPlayers().contains(p.getName())) {
-                                    Objects.requireNonNull(p.getAttribute(Attribute.SCALE)).setBaseValue(0.5 + Math.random());
-                                }
-                            }
-                            playSoundAll(Sound.BLOCK_BREWING_STAND_BREW, 1.0f);
-                        }
+//                        if ((timeLeft <= 225
+//                                && timeLeft % 45 == 0)
+//                                || timeLeft == 260) {
+//                            for (Player p : getPlayers()) {
+//                                if (!deadPlayers.contains(p.getName()) && !ghostManager.getGhostPlayers().contains(p.getName())) {
+//                                    Objects.requireNonNull(p.getAttribute(Attribute.SCALE)).setBaseValue(0.5 + Math.random());
+//                                }
+//                            }
+//                            playSoundAll(Sound.BLOCK_BREWING_STAND_BREW, 1.0f);
+//                        }
                         if (timeLeft <= 280 && timeLeft % 10 == 0) {
 
                             int radius = itemBoxBoundaries.get(0) - 8;
@@ -7465,27 +7579,27 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 itemBoxCount.put(0, 0);
                                 itemBoxCount.put(1, 0);
                                 itemBoxCount.put(2, 0);
-                                for(Player p : Bukkit.getOnlinePlayers()){
+                                for (Player p : Bukkit.getOnlinePlayers()) {
                                     p.sendTitle("§a§lVoting Time!", "§fVote for the next map.", 0, 40, 20);
                                 }
                                 break;
                             case 325:
-                                for(int x = 0; x < 32; x++){
-                                    for(int z = 0; z <= 84; z++){
-                                        world.getBlockAt(108-x, y, 458+z).setType(world.getBlockAt(mapX-(86*ccMaps.getFirst())-x, mapY, mapZ+z).getType());
+                                for (int x = 0; x < 32; x++) {
+                                    for (int z = 0; z <= 84; z++) {
+                                        world.getBlockAt(108 - x, y, 458 + z).setType(world.getBlockAt(mapX - (86 * ccMaps.getFirst()) - x, mapY, mapZ + z).getType());
                                     }
                                 }
                                 StringBuilder modifiers = new StringBuilder();
                                 int index = 1;
-                                for(String modifier : crumbleMapModifiers.get(ccMaps.getFirst())){
-                                    if(index == crumbleMapModifiers.get(ccMaps.getFirst()).size()){
+                                for (String modifier : crumbleMapModifiers.get(ccMaps.getFirst())) {
+                                    if (index == crumbleMapModifiers.get(ccMaps.getFirst()).size()) {
                                         modifiers.append(modifier);
                                     } else {
                                         modifiers.append(modifier).append(", ");
                                     }
                                     index++;
                                 }
-                                for(Player p : Bukkit.getOnlinePlayers()){
+                                for (Player p : Bukkit.getOnlinePlayers()) {
                                     p.sendTitle(crumbleMaps.get(ccMaps.getFirst()), modifiers.toString(), 0, 40, 20);
                                     messagePlayer(p, """
                                             §8
@@ -7500,22 +7614,22 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 mapTitles.get(1).setText(modifiers.toString());
                                 break;
                             case 323:
-                                for(int x = 0; x < 21; x++){
-                                    for(int z = 0; z <= 84; z++){
-                                        world.getBlockAt(76-x, y, 458+z).setType(world.getBlockAt(((mapX-(86*ccMaps.get(1)))-32)-x, mapY, mapZ+z).getType());
+                                for (int x = 0; x < 21; x++) {
+                                    for (int z = 0; z <= 84; z++) {
+                                        world.getBlockAt(76 - x, y, 458 + z).setType(world.getBlockAt(((mapX - (86 * ccMaps.get(1))) - 32) - x, mapY, mapZ + z).getType());
                                     }
                                 }
                                 StringBuilder modifiers2 = new StringBuilder();
                                 int index2 = 1;
-                                for(String modifier : crumbleMapModifiers.get(ccMaps.get(1))){
-                                    if(index2 == crumbleMapModifiers.get(ccMaps.get(1)).size()){
+                                for (String modifier : crumbleMapModifiers.get(ccMaps.get(1))) {
+                                    if (index2 == crumbleMapModifiers.get(ccMaps.get(1)).size()) {
                                         modifiers2.append(modifier);
                                     } else {
                                         modifiers2.append(modifier).append(", ");
                                     }
                                     index2++;
                                 }
-                                for(Player p : Bukkit.getOnlinePlayers()){
+                                for (Player p : Bukkit.getOnlinePlayers()) {
                                     p.sendTitle(crumbleMaps.get(ccMaps.get(1)), modifiers2.toString(), 0, 40, 20);
                                     messagePlayer(p, """
                                             §8
@@ -7530,22 +7644,22 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 mapTitles.get(3).setText(modifiers2.toString());
                                 break;
                             case 321:
-                                for(int x = 0; x < 32; x++){
-                                    for(int z = 0; z <= 84; z++){
-                                        world.getBlockAt(55-x, y, 458+z).setType(world.getBlockAt(((mapX-(86*ccMaps.get(2)))-53)-x, mapY, mapZ+z).getType());
+                                for (int x = 0; x < 32; x++) {
+                                    for (int z = 0; z <= 84; z++) {
+                                        world.getBlockAt(55 - x, y, 458 + z).setType(world.getBlockAt(((mapX - (86 * ccMaps.get(2))) - 53) - x, mapY, mapZ + z).getType());
                                     }
                                 }
                                 StringBuilder modifiers3 = new StringBuilder();
                                 int index3 = 1;
-                                for(String modifier : crumbleMapModifiers.get(ccMaps.get(2))){
-                                    if(index3 == crumbleMapModifiers.get(ccMaps.get(2)).size()){
+                                for (String modifier : crumbleMapModifiers.get(ccMaps.get(2))) {
+                                    if (index3 == crumbleMapModifiers.get(ccMaps.get(2)).size()) {
                                         modifiers3.append(modifier);
                                     } else {
                                         modifiers3.append(modifier).append(", ");
                                     }
                                     index3++;
                                 }
-                                for(Player p : Bukkit.getOnlinePlayers()){
+                                for (Player p : Bukkit.getOnlinePlayers()) {
                                     p.sendTitle(crumbleMaps.get(ccMaps.get(2)), modifiers3.toString(), 0, 40, 20);
                                     messagePlayer(p, """
                                             §8
@@ -7560,14 +7674,14 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 mapTitles.get(5).setText(modifiers3.toString());
                                 break;
                             case 315:
-                                for(Player p : Bukkit.getOnlinePlayers()){
+                                for (Player p : Bukkit.getOnlinePlayers()) {
                                     p.sendTitle("§a§lVOTE!", "§fVoting ends in 15 seconds...", 0, 40, 20);
                                 }
                                 break;
                             case 300:
                                 targetTime = 285;
                                 timerLabel = "Round starting in:";
-                                for(TextDisplay td : mapTitles){
+                                for (TextDisplay td : mapTitles) {
                                     td.remove();
                                 }
                                 mapTitles.clear();
@@ -7577,17 +7691,17 @@ public final class Showdown2 extends JavaPlugin implements Listener {
 
                                 List<Integer> leaderMap = new ArrayList<>(sortIntMap(ccMapVotes).keySet());
 
-                                for(Player p : Bukkit.getOnlinePlayers()){
+                                for (Player p : Bukkit.getOnlinePlayers()) {
                                     messagePlayer(p, " §f-  §e§lᴍᴀᴘ ᴠᴏᴛᴇ ʟᴇᴀᴅᴇʀs  §f-");
                                     int indexLeaders = 1;
-                                    for(Integer leader : leaderMap){
+                                    for (Integer leader : leaderMap) {
                                         messagePlayer(p, indexLeaders + ". " + crumbleMaps.get(leader) + "§f - §7" + ccMapVotes.get(leader) + " votes.");
                                         indexLeaders++;
                                     }
                                 }
 
-                                if(leaderMap.getFirst() == ccMaps.get(2)) {
-                                    for(Player p : Bukkit.getOnlinePlayers()){
+                                if (leaderMap.getFirst() == ccMaps.get(2)) {
+                                    for (Player p : Bukkit.getOnlinePlayers()) {
                                         p.sendTitle(crumbleMaps.get(ccMaps.get(2)), "§fLet's do this!", 0, 40, 20);
                                     }
                                     BukkitTask task2 = new BukkitRunnable() {
@@ -7597,12 +7711,12 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                         public void run() {
                                             if (runningTimers.containsKey("crumbleclashbuild")) {
                                                 if (!pausedTimers.contains("crumbleclashbuild")) {
-                                                    for(int z = 0; z <= 84; z++){
-                                                        world.getBlockAt(56+(52-timeLeft), y, 458+z).setType(world.getBlockAt(((mapX-(86*ccMaps.get(2)))-timeLeft), mapY, mapZ+z).getType());
+                                                    for (int z = 0; z <= 84; z++) {
+                                                        world.getBlockAt(56 + (52 - timeLeft), y, 458 + z).setType(world.getBlockAt(((mapX - (86 * ccMaps.get(2))) - timeLeft), mapY, mapZ + z).getType());
                                                     }
                                                     timeLeft--;
                                                     runningTimers.get("crumbleclashbuild").setValue(timeLeft);
-                                                    if(timeLeft == 0){
+                                                    if (timeLeft == 0) {
                                                         runningTimers.remove("crumbleclashbuild");
                                                         cancel();
                                                     }
@@ -7615,7 +7729,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                     }.runTaskTimer(plugin, 0L, 2L);
                                     runningTimers.put("crumbleclashbuild", new AbstractMap.SimpleEntry<>(task2, 52));
                                 } else if (leaderMap.getFirst() == ccMaps.get(1)) {
-                                    for(Player p : Bukkit.getOnlinePlayers()){
+                                    for (Player p : Bukkit.getOnlinePlayers()) {
                                         p.sendTitle(crumbleMaps.get(ccMaps.get(1)), "§fLet's do this!", 0, 40, 20);
                                     }
                                     BukkitTask task2 = new BukkitRunnable() {
@@ -7625,13 +7739,13 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                         public void run() {
                                             if (runningTimers.containsKey("crumbleclashbuild")) {
                                                 if (!pausedTimers.contains("crumbleclashbuild")) {
-                                                    for(int z = 0; z <= 84; z++){
-                                                        world.getBlockAt(77+(31-timeLeft), y, 458+z).setType(world.getBlockAt(((mapX-(86*ccMaps.get(1)))-31+(31-timeLeft)), mapY, mapZ+z).getType());
-                                                        world.getBlockAt(55-(31-timeLeft), y, 458+z).setType(world.getBlockAt(((mapX-(86*ccMaps.get(1)))-53-(31-timeLeft)), mapY, mapZ+z).getType());
+                                                    for (int z = 0; z <= 84; z++) {
+                                                        world.getBlockAt(77 + (31 - timeLeft), y, 458 + z).setType(world.getBlockAt(((mapX - (86 * ccMaps.get(1))) - 31 + (31 - timeLeft)), mapY, mapZ + z).getType());
+                                                        world.getBlockAt(55 - (31 - timeLeft), y, 458 + z).setType(world.getBlockAt(((mapX - (86 * ccMaps.get(1))) - 53 - (31 - timeLeft)), mapY, mapZ + z).getType());
                                                     }
                                                     timeLeft--;
                                                     runningTimers.get("crumbleclashbuild").setValue(timeLeft);
-                                                    if(timeLeft == 0){
+                                                    if (timeLeft == 0) {
                                                         runningTimers.remove("crumbleclashbuild");
                                                         cancel();
                                                     }
@@ -7644,7 +7758,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                     }.runTaskTimer(plugin, 0L, 2L);
                                     runningTimers.put("crumbleclashbuild", new AbstractMap.SimpleEntry<>(task2, 31));
                                 } else if (leaderMap.getFirst() == ccMaps.getFirst()) {
-                                    for(Player p : Bukkit.getOnlinePlayers()){
+                                    for (Player p : Bukkit.getOnlinePlayers()) {
                                         p.sendTitle(crumbleMaps.get(ccMaps.getFirst()), "§fLet's do this!", 0, 40, 20);
                                     }
                                     BukkitTask task2 = new BukkitRunnable() {
@@ -7654,12 +7768,12 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                         public void run() {
                                             if (runningTimers.containsKey("crumbleclashbuild")) {
                                                 if (!pausedTimers.contains("crumbleclashbuild")) {
-                                                    for(int z = 0; z <= 84; z++){
-                                                        world.getBlockAt(76-(52-timeLeft), y, 458+z).setType(world.getBlockAt(((mapX-(86*ccMaps.getFirst()))-32-(52-timeLeft)), mapY, mapZ+z).getType());
+                                                    for (int z = 0; z <= 84; z++) {
+                                                        world.getBlockAt(76 - (52 - timeLeft), y, 458 + z).setType(world.getBlockAt(((mapX - (86 * ccMaps.getFirst())) - 32 - (52 - timeLeft)), mapY, mapZ + z).getType());
                                                     }
                                                     timeLeft--;
                                                     runningTimers.get("crumbleclashbuild").setValue(timeLeft);
-                                                    if(timeLeft == 0){
+                                                    if (timeLeft == 0) {
                                                         runningTimers.remove("crumbleclashbuild");
                                                         cancel();
                                                     }
@@ -7672,10 +7786,10 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                     }.runTaskTimer(plugin, 0L, 2L);
                                     runningTimers.put("crumbleclashbuild", new AbstractMap.SimpleEntry<>(task2, 52));
                                 }
-                                for(int z = 0; z <= 84; z++){
-                                    for(int x = 0; x <= 84; x++) {
-                                        world.getBlockAt(108-x, 187, 458 + z).setType(world.getBlockAt(((mapX - (86 * leaderMap.getFirst()))-x), 115, mapZ + z).getType());
-                                        world.getBlockAt(108-x, 179, 458 + z).setType(world.getBlockAt(((mapX - (86 * leaderMap.getFirst()))-x), 107, mapZ + z).getType());
+                                for (int z = 0; z <= 84; z++) {
+                                    for (int x = 0; x <= 84; x++) {
+                                        world.getBlockAt(108 - x, 187, 458 + z).setType(world.getBlockAt(((mapX - (86 * leaderMap.getFirst())) - x), 115, mapZ + z).getType());
+                                        world.getBlockAt(108 - x, 179, 458 + z).setType(world.getBlockAt(((mapX - (86 * leaderMap.getFirst())) - x), 107, mapZ + z).getType());
                                     }
                                 }
                                 ccMapVotes.clear();
@@ -7685,7 +7799,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 addPlayedMap("Crumble Clash", currentSpleef);
                                 break;
                             case 295:
-                                sendTimerInfo("");
+                                sendTimerInfo("[§c§l!§8] §7Game Starting in §c§l10 seconds...");
                                 break;
                             case 294:
                                 playMusicAll(Sound.MUSIC_DISC_MALL);
@@ -7699,25 +7813,31 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 ccRoundStarted = true;
                                 targetTime = 235;
                                 timerLabel = "Layer 1 decays in:";
-                                for(int x = 0; x < 85; x++){
-                                    for(int z = 0; z <= 84; z++){
-                                        if(world.getBlockAt(108-x, y, 458+z).getType() == Material.BARRIER) {
+                                for (int x = 0; x < 85; x++) {
+                                    for (int z = 0; z <= 84; z++) {
+                                        if (world.getBlockAt(108 - x, y, 458 + z).getType() == Material.BARRIER) {
                                             world.getBlockAt(108 - x, y, 458 + z).setType(Material.AIR);
                                         }
                                     }
                                 }
+
+                                for (String player : PlayerConfig.get().getConfigurationSection("players").getKeys(false)) {
+                                    gameRecaps.put(player, new CrumbleClashRecap(plugin, player));
+                                }
+                                gameStartTime = LocalTime.now();
+
                                 for (Player player : getPlayers()) {
                                     PotionEffect PotionEffect = new PotionEffect(PotionEffectType.RESISTANCE, 12000, 1, false, false);
                                     player.addPotionEffect(PotionEffect);
                                     player.sendTitle("§a§l▶ CLASH! ◀", "", 0, 40, 0);
                                 }
-                                if(Objects.equals(currentSpleef, "§6§lCopper Spleef")){
+                                if (Objects.equals(currentSpleef, "§6§lCopper Spleef")) {
                                     copperDecay = true;
                                 }
-                                if(Objects.equals(currentSpleef, "§a§lEnder Spleef")){
+                                if (Objects.equals(currentSpleef, "§a§lEnder Spleef")) {
                                     runPearlCheck();
                                 }
-                                if(copperDecay){
+                                if (copperDecay) {
                                     startCopperDecay();
                                 }
                                 blockBreak = true;
@@ -7725,23 +7845,18 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 setItemBoxBoundaries(new Location(Bukkit.getWorld("build"), 66, 187, 500));
                                 setItemBoxBoundaries(new Location(Bukkit.getWorld("build"), 66, 179, 500));
 
-                                for(String player : PlayerConfig.get().getConfigurationSection("players").getKeys(false)){
+                                for (String player : PlayerConfig.get().getConfigurationSection("players").getKeys(false)) {
                                     Player p = Bukkit.getPlayerExact(player);
                                     if (p == null) {
                                         gameLeaveChecker.leftGamePrior(player);
                                     }
                                 }
                                 break;
-                            case 284:
-                                for(Player p : Bukkit.getOnlinePlayers()){
-                                    messagePlayer(p, "Timer done.");
-                                }
-                                break;
                             case 235:
                                 targetTime = 175;
                                 timerLabel = "Layer 2 decays in:";
                                 decayCrumbleLayer(new Location(Bukkit.getWorld("build"), 66, 194, 500), 43, 0);
-                                for(Player p : Bukkit.getOnlinePlayers()){
+                                for (Player p : Bukkit.getOnlinePlayers()) {
                                     messagePlayer(p, "Layer 1 decaying.");
                                     p.sendTitle("", "§6⚠ Layer 1 decaying. ⚠", 0, 20, 20);
                                 }
@@ -7751,7 +7866,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 targetTime = 115;
                                 timerLabel = "Layer 3 decays in:";
                                 decayCrumbleLayer(new Location(Bukkit.getWorld("build"), 66, 187, 500), 43, 0);
-                                for(Player p : Bukkit.getOnlinePlayers()){
+                                for (Player p : Bukkit.getOnlinePlayers()) {
                                     messagePlayer(p, "Layer 2 decaying.");
                                     p.sendTitle("", "§6⚠ Layer 2 decaying. ⚠", 0, 20, 20);
                                 }
@@ -7761,7 +7876,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 targetTime = 1;
                                 timerLabel = "Final Decay:";
                                 decayCrumbleLayer(new Location(Bukkit.getWorld("build"), 66, 179, 500), 43, 5);
-                                for(Player p : Bukkit.getOnlinePlayers()){
+                                for (Player p : Bukkit.getOnlinePlayers()) {
                                     messagePlayer(p, "Layer 3 decaying..");
                                     p.sendTitle("", "§6⚠ Layer 3 decaying. ⚠", 0, 20, 20);
                                 }
@@ -7791,7 +7906,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         runningTimers.put("crumbleclash", new AbstractMap.SimpleEntry<>(task, 331));
     }
 
-    public void randomiseCCMapVisuals(List<Integer> ccMaps, TextDisplay textMiddle, TextDisplay txtMiddleItems, Integer chosenMap){
+    public void randomiseCCMapVisuals(List<Integer> ccMaps, TextDisplay textMiddle, TextDisplay txtMiddleItems, Integer chosenMap) {
         playSoundAll(Sound.ENTITY_CREEPER_PRIMED, 1F);
         for (Player player : Bukkit.getOnlinePlayers()) {
             player.sendTitle("§7§k000000000", "", 0, 160, 40);
@@ -7799,6 +7914,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         BukkitTask task = new BukkitRunnable() {
             int timeLeft = 81;
             int index = 0;
+
             @Override
             public void run() {
                 if (runningTimers.containsKey("crumbleclashmappicker")) {
@@ -7810,7 +7926,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                         switch (timeLeft) {
                             case 80, 76, 72, 68, 64, 60, 56, 52, 48, 44, 40, 35, 30, 20, 10:
                                 index++;
-                                if((index & 2) == 0){
+                                if ((index & 2) == 0) {
                                     textMiddle.setText(crumbleMaps.get(ccMaps.getFirst()));
                                 } else {
                                     textMiddle.setText(crumbleMaps.get(ccMaps.get(1)));
@@ -7883,16 +7999,16 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         }
     }
 
-    public void crumbleClashFinaleIterator(){
+    public void crumbleClashFinaleIterator() {
 
 
         List<String> leaderteams = new ArrayList<>(plugin.sortByValue().keySet());
         String firstTeam = leaderteams.getFirst();
         String secondTeam = leaderteams.get(1);
 
-        for(String team : TeamsConfig.get().getConfigurationSection("teams").getKeys(false)){
-            if(TeamsConfig.get().getStringList("teams." + team + ".players").isEmpty()) continue;
-            if(!Objects.equals(team, firstTeam) && !Objects.equals(team, secondTeam)){
+        for (String team : TeamsConfig.get().getConfigurationSection("teams").getKeys(false)) {
+            if (TeamsConfig.get().getStringList("teams." + team + ".players").isEmpty()) continue;
+            if (!Objects.equals(team, firstTeam) && !Objects.equals(team, secondTeam)) {
                 deadTeams.add(team);
                 deadPlayers.addAll(TeamsConfig.get().getStringList("teams." + team + ".players"));
             }
@@ -7919,7 +8035,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
 
         textMiddle.setTransformation(transform);
 
-        loc = loc.clone().subtract(0,1,0);
+        loc = loc.clone().subtract(0, 1, 0);
 
         TextDisplay txtMiddleItems = world.spawn(loc, TextDisplay.class);
         txtMiddleItems.setSeeThrough(true);
@@ -7938,8 +8054,8 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         crumbleMapList.clear();
 
         List<String> mapsPlayed = MapsPlayedConfig.get().getStringList("maps.Crumble Clash");
-        for(Integer map : crumbleMaps.keySet()){
-            if(!mapsPlayed.contains(crumbleMaps.get(map))){
+        for (Integer map : crumbleMaps.keySet()) {
+            if (!mapsPlayed.contains(crumbleMaps.get(map))) {
                 crumbleMapList.add(map);
             }
         }
@@ -7949,9 +8065,10 @@ public final class Showdown2 extends JavaPlugin implements Listener {
 
         BukkitTask task = new BukkitRunnable() {
             int timeLeft = 301;
+
             @Override
             public void run() {
-                if(runningTimers.containsKey("finale")) {
+                if (runningTimers.containsKey("finale")) {
                     if (!pausedTimers.contains("finale")) {
                         timeLeft--;
                         runningTimers.get("finale").setValue(timeLeft);
@@ -7993,7 +8110,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 itemBoxCount.put(0, 0);
                                 itemBoxCount.put(1, 0);
                                 itemBoxCount.put(2, 0);
-                                for(Player p : Bukkit.getOnlinePlayers()){
+                                for (Player p : Bukkit.getOnlinePlayers()) {
                                     p.sendTitle("§a§lChoosing mode..", "", 0, 40, 20);
                                 }
                                 break;
@@ -8003,11 +8120,11 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                             case 285:
                                 textMiddle.remove();
                                 txtMiddleItems.remove();
-                                for(int z = 0; z <= 84; z++){
-                                    for(int x = 0; x <= 84; x++) {
-                                        world.getBlockAt(108-x, 194, 458 + z).setType(world.getBlockAt(((mapX - (86 * chosenMap))-x), 122, mapZ + z).getType());
-                                        world.getBlockAt(108-x, 187, 458 + z).setType(world.getBlockAt(((mapX - (86 * chosenMap))-x), 115, mapZ + z).getType());
-                                        world.getBlockAt(108-x, 179, 458 + z).setType(world.getBlockAt(((mapX - (86 * chosenMap))-x), 107, mapZ + z).getType());
+                                for (int z = 0; z <= 84; z++) {
+                                    for (int x = 0; x <= 84; x++) {
+                                        world.getBlockAt(108 - x, 194, 458 + z).setType(world.getBlockAt(((mapX - (86 * chosenMap)) - x), 122, mapZ + z).getType());
+                                        world.getBlockAt(108 - x, 187, 458 + z).setType(world.getBlockAt(((mapX - (86 * chosenMap)) - x), 115, mapZ + z).getType());
+                                        world.getBlockAt(108 - x, 179, 458 + z).setType(world.getBlockAt(((mapX - (86 * chosenMap)) - x), 107, mapZ + z).getType());
                                     }
                                 }
                                 giveCrumbleKits(chosenMap);
@@ -8017,7 +8134,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 reduceToRadius(15, 43, 66, 194, 500);
                                 reduceToRadius(18, 43, 66, 187, 500);
                                 reduceToRadius(21, 43, 66, 179, 500);
-                                sendTimerInfo("");
+                                sendTimerInfo("[§c§l!§8] §7Game Starting in §c§l10 seconds...");
                                 break;
                             case 279:
                                 playMusicAll(Sound.MUSIC_DISC_MALL);
@@ -8028,9 +8145,9 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 }
                                 break;
                             case 270:
-                                for(int x = 0; x < 87; x++){
-                                    for(int z = 0; z <= 86; z++){
-                                        if(world.getBlockAt(109-x, y, 457+z).getType() == Material.BARRIER) {
+                                for (int x = 0; x < 87; x++) {
+                                    for (int z = 0; z <= 86; z++) {
+                                        if (world.getBlockAt(109 - x, y, 457 + z).getType() == Material.BARRIER) {
                                             world.getBlockAt(109 - x, y, 457 + z).setType(Material.AIR);
                                         }
                                     }
@@ -8040,10 +8157,10 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                     player.addPotionEffect(PotionEffect);
                                     player.sendTitle("§a§l▶ CLASH! ◀", "", 0, 40, 0);
                                 }
-                                if(Objects.equals(currentSpleef, "§6§lCopper Spleef")){
+                                if (Objects.equals(currentSpleef, "§6§lCopper Spleef")) {
                                     copperDecay = true;
                                 }
-                                if(copperDecay){
+                                if (copperDecay) {
                                     startCopperDecay();
                                 }
                                 blockBreak = true;
@@ -8059,7 +8176,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 break;
                             case 245:
                                 decayCrumbleLayer(new Location(Bukkit.getWorld("build"), 66, 194, 500), 43, 0);
-                                for(Player p : Bukkit.getOnlinePlayers()){
+                                for (Player p : Bukkit.getOnlinePlayers()) {
                                     messagePlayer(p, "Layer 1 decaying.");
                                     p.sendTitle("", "§6⚠ Layer 1 decaying. ⚠", 0, 20, 20);
                                 }
@@ -8067,7 +8184,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 break;
                             case 215:
                                 decayCrumbleLayer(new Location(Bukkit.getWorld("build"), 66, 187, 500), 43, 0);
-                                for(Player p : Bukkit.getOnlinePlayers()){
+                                for (Player p : Bukkit.getOnlinePlayers()) {
                                     messagePlayer(p, "Layer 2 decaying.");
                                     p.sendTitle("", "§6⚠ Layer 2 decaying. ⚠", 0, 20, 20);
                                 }
@@ -8075,7 +8192,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 break;
                             case 185:
                                 decayCrumbleLayer(new Location(Bukkit.getWorld("build"), 66, 179, 500), 43, 5);
-                                for(Player p : Bukkit.getOnlinePlayers()){
+                                for (Player p : Bukkit.getOnlinePlayers()) {
                                     messagePlayer(p, "Layer 3 decaying..");
                                     p.sendTitle("", "§6⚠ Layer 3 decaying. ⚠", 0, 20, 20);
                                 }
@@ -8104,11 +8221,11 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         runningTimers.put("finale", new AbstractMap.SimpleEntry<>(task, 301));
     }
 
-    public void startCopperDecay(){
+    public void startCopperDecay() {
         BukkitTask task = new BukkitRunnable() {
             @Override
             public void run() {
-                if(runningTimers.containsKey("crumbleclashdecay")) {
+                if (runningTimers.containsKey("crumbleclashdecay")) {
                     if (!pausedTimers.contains("crumbleclashdecay")) {
                         for (Player player : getPlayers()) {
                             handleDecay(player);
@@ -8131,7 +8248,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         int cz = center.getBlockZ();
         int index = 0;
 
-        switch(cy){
+        switch (cy) {
             case 187:
                 index = 1;
                 break;
@@ -8147,11 +8264,11 @@ public final class Showdown2 extends JavaPlugin implements Listener {
 
         while (!beginCrumble) {
             for (int x = -radius; x <= radius; x++) {
-                if(!world.getBlockAt(cx + x, cy, cz + radius).getType().equals(Material.AIR)) {
+                if (!world.getBlockAt(cx + x, cy, cz + radius).getType().equals(Material.AIR)) {
                     beginCrumble = true;
                     break;
                 }
-                if(!world.getBlockAt(cx + x, cy, cz - radius).getType().equals(Material.AIR)) {
+                if (!world.getBlockAt(cx + x, cy, cz - radius).getType().equals(Material.AIR)) {
                     beginCrumble = true;
                     break;
                 }
@@ -8185,18 +8302,19 @@ public final class Showdown2 extends JavaPlugin implements Listener {
             int timeLeft = 0;
             int radius = startRadius;
             boolean beginCrumble = false;
+
             @Override
             public void run() {
-                if(runningTimers.containsKey("crumbleblocks" + cy)) {
+                if (runningTimers.containsKey("crumbleblocks" + cy)) {
                     if (!pausedTimers.contains("crumbleblocks" + cy)) {
-                        if(timeLeft == 0) {
+                        if (timeLeft == 0) {
                             while (!beginCrumble) {
                                 for (int x = -radius; x <= radius; x++) {
-                                    if(!world.getBlockAt(cx + x, cy, cz + radius).getType().equals(Material.AIR)) {
+                                    if (!world.getBlockAt(cx + x, cy, cz + radius).getType().equals(Material.AIR)) {
                                         beginCrumble = true;
                                         break;
                                     }
-                                    if(!world.getBlockAt(cx + x, cy, cz - radius).getType().equals(Material.AIR)) {
+                                    if (!world.getBlockAt(cx + x, cy, cz - radius).getType().equals(Material.AIR)) {
                                         beginCrumble = true;
                                         break;
                                     }
@@ -8220,13 +8338,13 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                         }
                         timeLeft++;
                         runningTimers.get("crumbleblocks" + cy).setValue(timeLeft);
-                        if(timeLeft == 2){
+                        if (timeLeft == 2) {
                             for (int x = -radius; x <= radius; x++) {
-                                if(!world.getBlockAt(cx + x, cy, cz + radius).getType().equals(Material.AIR)) {
+                                if (!world.getBlockAt(cx + x, cy, cz + radius).getType().equals(Material.AIR)) {
                                     world.getBlockAt(cx + x, cy, cz + radius)
                                             .setType(Material.RED_CONCRETE, false);
                                 }
-                                if(!world.getBlockAt(cx + x, cy, cz - radius).getType().equals(Material.AIR)) {
+                                if (!world.getBlockAt(cx + x, cy, cz - radius).getType().equals(Material.AIR)) {
                                     world.getBlockAt(cx + x, cy, cz - radius)
                                             .setType(Material.RED_CONCRETE, false);
                                 }
@@ -8234,23 +8352,23 @@ public final class Showdown2 extends JavaPlugin implements Listener {
 
                             // Left & right edges (skip corners to avoid double-setting)
                             for (int z = -radius + 1; z <= radius - 1; z++) {
-                                if(!world.getBlockAt(cx + radius, cy, cz + z).getType().equals(Material.AIR)) {
+                                if (!world.getBlockAt(cx + radius, cy, cz + z).getType().equals(Material.AIR)) {
                                     world.getBlockAt(cx + radius, cy, cz + z)
                                             .setType(Material.RED_CONCRETE, false);
                                 }
-                                if(!world.getBlockAt(cx - radius, cy, cz + z).getType().equals(Material.AIR)) {
+                                if (!world.getBlockAt(cx - radius, cy, cz + z).getType().equals(Material.AIR)) {
                                     world.getBlockAt(cx - radius, cy, cz + z)
                                             .setType(Material.RED_CONCRETE, false);
                                 }
                             }
                         }
-                        if(timeLeft == 4){
+                        if (timeLeft == 4) {
                             for (int x = -radius; x <= radius; x++) {
-                                if(world.getBlockAt(cx + x, cy, cz + radius).getType().equals(Material.RED_CONCRETE)) {
+                                if (world.getBlockAt(cx + x, cy, cz + radius).getType().equals(Material.RED_CONCRETE)) {
                                     world.getBlockAt(cx + x, cy, cz + radius)
                                             .setType(Material.AIR, false);
                                 }
-                                if(world.getBlockAt(cx + x, cy, cz - radius).getType().equals(Material.RED_CONCRETE)) {
+                                if (world.getBlockAt(cx + x, cy, cz - radius).getType().equals(Material.RED_CONCRETE)) {
                                     world.getBlockAt(cx + x, cy, cz - radius)
                                             .setType(Material.AIR, false);
                                 }
@@ -8258,11 +8376,11 @@ public final class Showdown2 extends JavaPlugin implements Listener {
 
                             // Left & right edges (skip corners to avoid double-setting)
                             for (int z = -radius + 1; z <= radius - 1; z++) {
-                                if(world.getBlockAt(cx + radius, cy, cz + z).getType().equals(Material.RED_CONCRETE)) {
+                                if (world.getBlockAt(cx + radius, cy, cz + z).getType().equals(Material.RED_CONCRETE)) {
                                     world.getBlockAt(cx + radius, cy, cz + z)
                                             .setType(Material.AIR, false);
                                 }
-                                if(world.getBlockAt(cx - radius, cy, cz + z).getType().equals(Material.RED_CONCRETE)) {
+                                if (world.getBlockAt(cx - radius, cy, cz + z).getType().equals(Material.RED_CONCRETE)) {
                                     world.getBlockAt(cx - radius, cy, cz + z)
                                             .setType(Material.AIR, false);
                                 }
@@ -8315,20 +8433,20 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                     itemBoxCount.replace(2, itemBoxCount.get(2) - 1);
                                 }
                             }
-                            if(radius == endRadius){
+                            if (radius == endRadius) {
                                 runningTimers.remove("crumbleblocks" + cy);
                                 cancel();
                             } else {
                                 radius--;
-                                switch(cy){
+                                switch (cy) {
                                     case 194:
-                                        itemBoxBoundaries.replace(0, itemBoxBoundaries.get(0)-1);
+                                        itemBoxBoundaries.replace(0, itemBoxBoundaries.get(0) - 1);
                                         break;
                                     case 187:
-                                        itemBoxBoundaries.replace(1, itemBoxBoundaries.get(1)-1);
+                                        itemBoxBoundaries.replace(1, itemBoxBoundaries.get(1) - 1);
                                         break;
                                     case 179:
-                                        itemBoxBoundaries.replace(2, itemBoxBoundaries.get(2)-1);
+                                        itemBoxBoundaries.replace(2, itemBoxBoundaries.get(2) - 1);
                                         break;
                                     default:
                                         break;
@@ -8359,28 +8477,29 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         return count;
     }
 
-    public void ccEnableSpleef(){
+    public void ccEnableSpleef() {
         clearInventories();
         BukkitTask task = new BukkitRunnable() {
             int timeLeft = 11;
+
             @Override
             public void run() {
-                if(runningTimers.containsKey("ccnextmode")) {
+                if (runningTimers.containsKey("ccnextmode")) {
                     if (!pausedTimers.contains("ccnextmode")) {
                         timeLeft--;
                         runningTimers.get("ccnextmode").setValue(timeLeft);
                         switch (timeLeft) {
                             case 10:
                                 playSoundAll(Sound.ENTITY_TNT_PRIMED, 1F);
-                                for(Player p : Bukkit.getOnlinePlayers()){
+                                for (Player p : Bukkit.getOnlinePlayers()) {
                                     p.sendTitle("§f§lᴍᴏᴅᴇ ᴄʜᴀɴɢᴇ", "§f§k000000", 0, 60, 20);
                                 }
                             case 7:
                                 playSoundAll(Sound.ITEM_BUCKET_FILL_POWDER_SNOW, 1F);
-                                for(Player p : Bukkit.getOnlinePlayers()){
+                                for (Player p : Bukkit.getOnlinePlayers()) {
                                     p.sendTitle("§f§lᴍᴏᴅᴇ ᴄʜᴀɴɢᴇ", "§f§lSpleef", 0, 60, 20);
                                 }
-                            case 3,2,1:
+                            case 3, 2, 1:
                                 playSoundAll(Sound.BLOCK_NOTE_BLOCK_BIT, 0.3F * (4 - timeLeft));
                                 for (Player player : Bukkit.getOnlinePlayers()) {
                                     player.sendTitle("§c§l▶ " + timeLeft + " ◀", "", 0, 20, 20);
@@ -8392,7 +8511,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 meta.setUnbreakable(true);
                                 meta.setDisplayName("§f§lShovellin' Shovel");
                                 shovel.setItemMeta(meta);
-                                for(Player p : getPlayers()){
+                                for (Player p : getPlayers()) {
                                     p.getInventory().addItem(shovel);
                                     messagePlayer(p, "[+] You have acquired: §f§lShovellin' Shovel");
                                 }
@@ -8417,35 +8536,36 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         // Spleef Code
     }
 
-    public void ccEnableTNTRun(){
+    public void ccEnableTNTRun() {
         clearInventories();
         BukkitTask task = new BukkitRunnable() {
             int timeLeft = 11;
+
             @Override
             public void run() {
-                if(runningTimers.containsKey("ccnextmode")) {
+                if (runningTimers.containsKey("ccnextmode")) {
                     if (!pausedTimers.contains("ccnextmode")) {
                         timeLeft--;
                         runningTimers.get("ccnextmode").setValue(timeLeft);
                         switch (timeLeft) {
                             case 10:
                                 playSoundAll(Sound.ENTITY_TNT_PRIMED, 1F);
-                                for(Player p : Bukkit.getOnlinePlayers()){
+                                for (Player p : Bukkit.getOnlinePlayers()) {
                                     p.sendTitle("§f§lᴍᴏᴅᴇ ᴄʜᴀɴɢᴇ", "§f§k000000", 0, 60, 20);
                                 }
                             case 7:
                                 playSoundAll(Sound.BLOCK_SOUL_SAND_BREAK, 1F);
-                                for(Player p : Bukkit.getOnlinePlayers()){
+                                for (Player p : Bukkit.getOnlinePlayers()) {
                                     p.sendTitle("§f§lᴍᴏᴅᴇ ᴄʜᴀɴɢᴇ", "§c§lDisappearing Block Run", 0, 60, 20);
                                 }
-                            case 3,2,1:
+                            case 3, 2, 1:
                                 playSoundAll(Sound.BLOCK_NOTE_BLOCK_BIT, 0.3F * (4 - timeLeft));
                                 for (Player player : Bukkit.getOnlinePlayers()) {
                                     player.sendTitle("§c§l▶ " + timeLeft + " ◀", "", 0, 20, 20);
                                 }
                             case 0:
                                 playSoundAll(Sound.BLOCK_NOTE_BLOCK_BIT, 0.3F * 4);
-                                for(Player p : getPlayers()){
+                                for (Player p : getPlayers()) {
                                     messagePlayer(p, "[+] You have acquired: §c§lFloor Breaking Run");
                                 }
                                 tntRun = true;
@@ -8469,28 +8589,29 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         // TNT Run Code
     }
 
-    public void ccExplosiveBows(){
+    public void ccExplosiveBows() {
         clearInventories();
         BukkitTask task = new BukkitRunnable() {
             int timeLeft = 11;
+
             @Override
             public void run() {
-                if(runningTimers.containsKey("ccnextmode")) {
+                if (runningTimers.containsKey("ccnextmode")) {
                     if (!pausedTimers.contains("ccnextmode")) {
                         timeLeft--;
                         runningTimers.get("ccnextmode").setValue(timeLeft);
                         switch (timeLeft) {
                             case 10:
                                 playSoundAll(Sound.ENTITY_TNT_PRIMED, 1F);
-                                for(Player p : Bukkit.getOnlinePlayers()){
+                                for (Player p : Bukkit.getOnlinePlayers()) {
                                     p.sendTitle("§f§lᴍᴏᴅᴇ ᴄʜᴀɴɢᴇ", "§f§k000000", 0, 60, 20);
                                 }
                             case 7:
                                 playSoundAll(Sound.ENTITY_GENERIC_EXPLODE, 1F);
-                                for(Player p : Bukkit.getOnlinePlayers()){
+                                for (Player p : Bukkit.getOnlinePlayers()) {
                                     p.sendTitle("§f§lᴍᴏᴅᴇ ᴄʜᴀɴɢᴇ", "§4§lBoom Bows", 0, 60, 20);
                                 }
-                            case 3,2,1:
+                            case 3, 2, 1:
                                 playSoundAll(Sound.BLOCK_NOTE_BLOCK_BIT, 0.3F * (4 - timeLeft));
                                 for (Player player : Bukkit.getOnlinePlayers()) {
                                     player.sendTitle("§c§l▶ " + timeLeft + " ◀", "", 0, 20, 20);
@@ -8503,7 +8624,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 meta.setUnbreakable(true);
                                 meta.setDisplayName("§4§lBoom Bow");
                                 boombow.setItemMeta(meta);
-                                for(Player p : getPlayers()){
+                                for (Player p : getPlayers()) {
                                     p.getInventory().addItem(boombow);
                                     messagePlayer(p, "[+] You have acquired: §4§lBoom Bow");
                                 }
@@ -8529,14 +8650,14 @@ public final class Showdown2 extends JavaPlugin implements Listener {
     }
 
 
-    public void startZoomoGo(){
+    public void startZoomoGo() {
         pvpArenaManager.disablePvPArena();
         multiplier = GameOrderConfig.get().getDouble("multiplier");
         fillVotingSpace(1);
         musicManager.stopMusicAll();
         plugin.shopAllowed = false;
         clearInventories();
-        if(currentRound == 1){
+        if (currentRound == 1) {
             setPreviousPlacements();
             resetModeFullPoints();
             zoomoMap = "§a§lAdrenaline Ravine";
@@ -8544,16 +8665,17 @@ public final class Showdown2 extends JavaPlugin implements Listener {
             zoomoMap = "§6§lDesert";
         }
         targetTime = 0;
-        if(currentRound == 1) {
+        if (currentRound == 1) {
             timerLabel = "Game Explanation:";
         } else {
             timerLabel = "Starting Round:";
         }
         BukkitTask task = new BukkitRunnable() {
             int timeLeft = 61;
+
             @Override
             public void run() {
-                if(runningTimers.containsKey("zoomogostart")) {
+                if (runningTimers.containsKey("zoomogostart")) {
                     if (!pausedTimers.contains("zoomogostart")) {
                         timeLeft--;
                         runningTimers.get("zoomogostart").setValue(timeLeft);
@@ -8563,7 +8685,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 for (Player p : getPlayers()) {
                                     lastHitPlayer.put(p.getName(), "");
                                 }
-                                if(currentRound == 1) {
+                                if (currentRound == 1) {
                                     teamTeleport("zoomogo", 5);
                                     teleportSpectators(TeleportConfig.get().getLocation("spectators.zoomogo"), 5);
                                 } else {
@@ -8583,13 +8705,13 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 }
                                 for (Player player : getPlayers()) {
                                     ghostManager.removeGhostPlayer(player.getName());
-                                    if(currentRound == 1) {
+                                    if (currentRound == 1) {
                                         ItemStack pumpkin = new ItemStack(Material.CARVED_PUMPKIN);
                                         player.getInventory().clear();
                                         player.getInventory().setHelmet(pumpkin);
                                     }
                                 }
-                                if(currentRound == 1) {
+                                if (currentRound == 1) {
                                     for (int i = 1; i <= 26; i++) {
                                         summonIsland(zoomoIslands(i));
                                         if (i > 6) {
@@ -8608,12 +8730,12 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                     summonIsland(zoomoDesertIslands(1));
                                     summonIsland(zoomoDesertIslands(2));
                                 }
-                                if(currentRound == 1) {
+                                if (currentRound == 1) {
                                     startCustomPan("zoomo1");
                                 }
                                 break;
                             case 52:
-                                if(currentRound == 1) {
+                                if (currentRound == 1) {
                                     for (Player player : Bukkit.getOnlinePlayers()) {
                                         player.sendTitle("\uD83E\uDD55", "", 20, 60, 20);
                                     }
@@ -8622,9 +8744,9 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 break;
                             case 49:
                                 playSoundAll(Sound.ENTITY_ALLAY_AMBIENT_WITHOUT_ITEM, 1);
-                                if(currentRound == 2){
+                                if (currentRound == 2) {
                                     sendGameInfo("§eᴡᴇʟᴄᴏᴍᴇ ᴛᴏ §a§lZoomo Go §c§lROUND §c" + currentRound, "Welcome to the §6§lDesert§e!");
-                                } else if (currentRound == 3){
+                                } else if (currentRound == 3) {
                                     for (Player player : Bukkit.getOnlinePlayers()) {
                                         player.sendTitle("§b§lɪᴄᴇ ᴘʟᴀᴛғᴏʀᴍs", "§8§oWatch your step!", 0, 60, 20);
                                     }
@@ -8634,12 +8756,12 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 }
                                 break;
                             case 41:
-                                if(currentRound == 1) {
+                                if (currentRound == 1) {
                                     startCustomPan("zoomo2");
                                 }
                                 break;
                             case 36:
-                                if(currentRound > 1) {
+                                if (currentRound > 1) {
                                     timeLeft = 16;
                                     break;
                                 }
@@ -8647,7 +8769,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 sendGameInfo("§eɢᴀᴍᴇ ɪɴғᴏ", "There is no finish line, simply stay alive and knock other players off the platforms with your §aKnockback Stick§f! §bDouble jump §fis your ally, double-tap space bar and you will be sent flying in the direction you are facing!");
                                 break;
                             case 30:
-                                if(zoomoSpeed){
+                                if (zoomoSpeed) {
                                     playSoundAll(Sound.BLOCK_BREWING_STAND_BREW, 2);
                                     PotionEffect PotionEffect = new PotionEffect(PotionEffectType.SPEED, 360, 2, false, false);
                                     for (Player player : getPlayers()) {
@@ -8656,7 +8778,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 }
                                 break;
                             case 27:
-                                if(currentRound == 1) {
+                                if (currentRound == 1) {
                                     startCustomPan("zoomo3");
                                 }
                                 break;
@@ -8674,11 +8796,11 @@ public final class Showdown2 extends JavaPlugin implements Listener {
 
                                 break;
                             case 13:
-                                if(currentRound == 1) {
+                                if (currentRound == 1) {
                                     teamTeleport("zoomogo", 0);
                                     teleportSpectators(TeleportConfig.get().getLocation("spectators.zoomogo"), 0);
                                 }
-                                for(Player player : getPlayers()){
+                                for (Player player : getPlayers()) {
                                     player.setGameMode(GameMode.ADVENTURE);
                                     ItemStack air = new ItemStack(Material.AIR);
                                     player.getInventory().clear();
@@ -8701,7 +8823,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 for (Player player : getPlayers()) {
                                     player.getInventory().addItem(knockbackStick);
                                 }
-                                sendTimerInfo("");
+                                sendTimerInfo("[§c§l!§8] §7Game Starting in §c§l10 seconds...");
                                 break;
                             case 5, 4, 3, 2, 1:
                                 playSoundAll(Sound.BLOCK_NOTE_BLOCK_BIT, 0.3F * (6 - timeLeft));
@@ -8710,6 +8832,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 }
                                 break;
                             case 0:
+                                gameStartTime = LocalTime.now();
                                 playSoundAll(Sound.BLOCK_NOTE_BLOCK_BIT, 2);
                                 playMusicAll(Sound.MUSIC_DISC_STAL);
                                 pvpEnabled = true;
@@ -8720,12 +8843,17 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 }
                                 runningTimers.remove("zoomogostart");
                                 cancel();
-                                if(currentRound == 1) {
+
+                                for (String player : PlayerConfig.get().getConfigurationSection("players").getKeys(false)) {
+                                    gameRecaps.put(player, new ZoomoGoRecap(plugin, player));
+                                }
+
+                                if (currentRound == 1) {
                                     initiateZoomoIslands();
                                 } else {
                                     initiateZoomoDesertIslands();
                                 }
-                                for(String player : PlayerConfig.get().getConfigurationSection("players").getKeys(false)){
+                                for (String player : PlayerConfig.get().getConfigurationSection("players").getKeys(false)) {
                                     Player p = Bukkit.getPlayerExact(player);
                                     if (p == null) {
                                         gameLeaveChecker.leftGamePrior(player);
@@ -8746,7 +8874,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         runningTimers.put("zoomogostart", new AbstractMap.SimpleEntry<>(task, 61));
     }
 
-    public void startZoomoGoFinale(){
+    public void startZoomoGoFinale() {
         fillVotingSpace(1);
         plugin.shopAllowed = false;
         clearInventories();
@@ -8761,9 +8889,10 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         zoomoMap = "§b§lFury Tide";
         BukkitTask task = new BukkitRunnable() {
             int timeLeft = 41;
+
             @Override
             public void run() {
-                if(runningTimers.containsKey("zoomogostart")) {
+                if (runningTimers.containsKey("zoomogostart")) {
                     if (!pausedTimers.contains("zoomogostart")) {
                         timeLeft--;
                         runningTimers.get("zoomogostart").setValue(timeLeft);
@@ -8779,16 +8908,17 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 resetModePoints();
                                 break;
                             case 35:
-                                for(String team : TeamsConfig.get().getConfigurationSection("teams").getKeys(false)){
-                                    if(TeamsConfig.get().getStringList("teams." + team + ".players").isEmpty()) continue;
-                                    if(!Objects.equals(team, firstTeam) && !Objects.equals(team, secondTeam)){
+                                for (String team : TeamsConfig.get().getConfigurationSection("teams").getKeys(false)) {
+                                    if (TeamsConfig.get().getStringList("teams." + team + ".players").isEmpty())
+                                        continue;
+                                    if (!Objects.equals(team, firstTeam) && !Objects.equals(team, secondTeam)) {
                                         deadTeams.add(team);
                                         deadPlayers.addAll(TeamsConfig.get().getStringList("teams." + team + ".players"));
                                     }
                                 }
 
-                                for(Player p : getPlayers()){
-                                    if(!secondPlayers.contains(p.getName()) && !firstPlayers.contains(p.getName())){
+                                for (Player p : getPlayers()) {
+                                    if (!secondPlayers.contains(p.getName()) && !firstPlayers.contains(p.getName())) {
                                         ghostManager.addGhostPlayer(p.getName());
                                     }
                                 }
@@ -8800,7 +8930,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                     throw new RuntimeException(e);
                                 }
                                 for (Player player : getPlayers()) {
-                                    if(!ghostManager.getGhostPlayers().contains(player.getName())) {
+                                    if (!ghostManager.getGhostPlayers().contains(player.getName())) {
                                         PotionEffect PotionEffect = new PotionEffect(PotionEffectType.SLOW_FALLING, 120, 1, false, false);
                                         player.addPotionEffect(PotionEffect);
                                         player.setGameMode(GameMode.ADVENTURE);
@@ -8817,11 +8947,11 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 playSoundAll(Sound.ENTITY_ALLAY_AMBIENT_WITHOUT_ITEM, 1);
                                 for (Player player : Bukkit.getOnlinePlayers()) {
                                     messagePlayer(player, """
-                                        §8
-                                        §8
-                                        §r⏳ §eᴡᴇʟᴄᴏᴍᴇ ᴛᴏ §a§lZoomo Go Finale§e! Last team standing.. eliminate the opposing team before the islands crumble.
-                                        §8
-                                        """);
+                                            §8
+                                            §8
+                                            §r⏳ §eᴡᴇʟᴄᴏᴍᴇ ᴛᴏ §a§lZoomo Go Finale§e! Last team standing.. eliminate the opposing team before the islands crumble.
+                                            §8
+                                            """);
                                     player.sendTitle("§a§lLast Team", "§a§lStanding.", 0, 40, 20);
                                 }
                                 break;
@@ -8843,11 +8973,11 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 ItemStack knockbackStick = new ItemStack(Material.STICK);
                                 knockbackStick.addUnsafeEnchantment(Enchantment.KNOCKBACK, 3);
                                 for (Player player : getPlayers()) {
-                                    if(firstPlayers.contains(player.getName()) || secondPlayers.contains(player.getName())) {
+                                    if (firstPlayers.contains(player.getName()) || secondPlayers.contains(player.getName())) {
                                         player.getInventory().addItem(knockbackStick);
                                     }
                                 }
-                                sendTimerInfo("");
+                                sendTimerInfo("[§c§l!§8] §7Game Starting in §c§l10 seconds...");
                                 break;
                             case 5, 4, 3, 2, 1:
                                 playSoundAll(Sound.BLOCK_NOTE_BLOCK_BIT, 0.3F * (6 - timeLeft));
@@ -8861,7 +8991,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 pvpEnabled = true;
                                 for (Player player : getPlayers()) {
                                     PotionEffect PotionEffect = new PotionEffect(PotionEffectType.RESISTANCE, 12000, 1, false, false);
-                                    if(firstPlayers.contains(player.getName()) || secondPlayers.contains(player.getName())) {
+                                    if (firstPlayers.contains(player.getName()) || secondPlayers.contains(player.getName())) {
                                         player.addPotionEffect(PotionEffect);
                                     }
                                     player.sendTitle("§a§l▶ ZOOMO GO! ◀", "", 0, 40, 0);
@@ -8887,14 +9017,15 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         runningTimers.put("zoomogostart", new AbstractMap.SimpleEntry<>(task, 41));
     }
 
-    public void initiateZoomoIslands(){
+    public void initiateZoomoIslands() {
         targetTime = 100;
         timerLabel = "Life Cap:";
         BukkitTask task = new BukkitRunnable() {
             int timeLeft = 141;
+
             @Override
             public void run() {
-                if(runningTimers.containsKey("zoomogo")) {
+                if (runningTimers.containsKey("zoomogo")) {
                     if (!pausedTimers.contains("zoomogo")) {
                         timeLeft--;
                         runningTimers.get("zoomogo").setValue(timeLeft);
@@ -8955,35 +9086,35 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 summonIsland(zoomoIslands(14));
                                 break;
                             case 105:
-                                for(Player p : Bukkit.getOnlinePlayers()){
+                                for (Player p : Bukkit.getOnlinePlayers()) {
                                     p.sendTitle("", "§e⚠ §f§lLIFE CAP BEGINS IN 5 SECONDS.. §e⚠", 0, 20, 0);
                                 }
                                 playSoundAll(Sound.BLOCK_NOTE_BLOCK_PLING, 1);
                                 summonIsland(zoomoIslands(15));
                                 break;
                             case 104:
-                                for(Player p : Bukkit.getOnlinePlayers()){
+                                for (Player p : Bukkit.getOnlinePlayers()) {
                                     p.sendMessage("§e⚠ §f§lLIFE CAP BEGINS IN 4 SECONDS.. §e⚠");
                                 }
                                 playSoundAll(Sound.BLOCK_NOTE_BLOCK_PLING, 1);
                                 destroyIsland(zoomoIslands(8));
                                 break;
                             case 103:
-                                for(Player p : Bukkit.getOnlinePlayers()){
+                                for (Player p : Bukkit.getOnlinePlayers()) {
                                     p.sendMessage("§e⚠ §f§lLIFE CAP BEGINS IN 3 SECONDS.. §e⚠");
                                 }
                                 playSoundAll(Sound.BLOCK_NOTE_BLOCK_PLING, 1);
                                 destroyIsland(zoomoIslands(11));
                                 break;
                             case 102:
-                                for(Player p : Bukkit.getOnlinePlayers()){
+                                for (Player p : Bukkit.getOnlinePlayers()) {
                                     p.sendMessage("§e⚠ §f§lLIFE CAP BEGINS IN 2 SECONDS.. §e⚠");
                                 }
                                 playSoundAll(Sound.BLOCK_NOTE_BLOCK_PLING, 1);
                                 destroyIsland(zoomoIslands(12));
                                 break;
                             case 101:
-                                for(Player p : Bukkit.getOnlinePlayers()){
+                                for (Player p : Bukkit.getOnlinePlayers()) {
                                     p.sendMessage("§e⚠ §f§lLIFE CAP BEGINS IN 1 SECONDS.. §e⚠");
                                 }
                                 playSoundAll(Sound.BLOCK_NOTE_BLOCK_PLING, 1);
@@ -8991,11 +9122,11 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 break;
                             case 100:
                                 lifeCap = true;
-                                for(Player p : Bukkit.getOnlinePlayers()){
+                                for (Player p : Bukkit.getOnlinePlayers()) {
                                     p.sendTitle("", "§e⚠ §6§lLIFE CAP ENABLED §e⚠", 0, 20, 0);
                                 }
-                                for(Player p : getPlayers()){
-                                    if(!plugin.deadPlayers.contains(p.getName())){
+                                for (Player p : getPlayers()) {
+                                    if (!plugin.deadPlayers.contains(p.getName())) {
                                         Block block = p.getLocation().subtract(0, 0.1, 0).getBlock();
                                         if (block.getType() != Material.AIR && plugin.zoomoLives.get(p.getName()) == 2) {
                                             zoomoLives.replace(p.getName(), 1);
@@ -9107,14 +9238,15 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         runningTimers.put("zoomogo", new AbstractMap.SimpleEntry<>(task, 141));
     }
 
-    public void initiateZoomoDesertIslands(){
+    public void initiateZoomoDesertIslands() {
         targetTime = 93;
         timerLabel = "Life Cap:";
         BukkitTask task = new BukkitRunnable() {
             int timeLeft = 141;
+
             @Override
             public void run() {
-                if(runningTimers.containsKey("zoomogo")) {
+                if (runningTimers.containsKey("zoomogo")) {
                     if (!pausedTimers.contains("zoomogo")) {
                         timeLeft--;
                         runningTimers.get("zoomogo").setValue(timeLeft);
@@ -9169,35 +9301,35 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 summonIsland(zoomoDesertIslands(11));
                                 break;
                             case 98:
-                                for(Player p : Bukkit.getOnlinePlayers()){
+                                for (Player p : Bukkit.getOnlinePlayers()) {
                                     p.sendTitle("", "§e⚠ §f§lLIFE CAP BEGINS IN 5 SECONDS.. §e⚠", 0, 20, 0);
                                 }
                                 playSoundAll(Sound.BLOCK_NOTE_BLOCK_PLING, 1);
                                 summonIsland(zoomoDesertIslands(12));
                                 break;
                             case 97:
-                                for(Player p : Bukkit.getOnlinePlayers()){
+                                for (Player p : Bukkit.getOnlinePlayers()) {
                                     p.sendMessage("§e⚠ §f§lLIFE CAP BEGINS IN 4 SECONDS.. §e⚠");
                                 }
                                 playSoundAll(Sound.BLOCK_NOTE_BLOCK_PLING, 1);
                                 summonIsland(zoomoDesertIslands(13));
                                 break;
                             case 96:
-                                for(Player p : Bukkit.getOnlinePlayers()){
+                                for (Player p : Bukkit.getOnlinePlayers()) {
                                     p.sendMessage("§e⚠ §f§lLIFE CAP BEGINS IN 3 SECONDS.. §e⚠");
                                 }
                                 playSoundAll(Sound.BLOCK_NOTE_BLOCK_PLING, 1);
                                 summonIsland(zoomoDesertIslands(14));
                                 break;
                             case 95:
-                                for(Player p : Bukkit.getOnlinePlayers()){
+                                for (Player p : Bukkit.getOnlinePlayers()) {
                                     p.sendMessage("§e⚠ §f§lLIFE CAP BEGINS IN 2 SECONDS.. §e⚠");
                                 }
                                 playSoundAll(Sound.BLOCK_NOTE_BLOCK_PLING, 1);
                                 destroyIsland(zoomoDesertIslands(7));
                                 break;
                             case 94:
-                                for(Player p : Bukkit.getOnlinePlayers()){
+                                for (Player p : Bukkit.getOnlinePlayers()) {
                                     p.sendMessage("§e⚠ §f§lLIFE CAP BEGINS IN 1 SECONDS.. §e⚠");
                                 }
                                 playSoundAll(Sound.BLOCK_NOTE_BLOCK_PLING, 1);
@@ -9205,11 +9337,11 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 break;
                             case 93:
                                 lifeCap = true;
-                                for(Player p : Bukkit.getOnlinePlayers()){
+                                for (Player p : Bukkit.getOnlinePlayers()) {
                                     p.sendTitle("", "§e⚠ §6§lLIFE CAP ENABLED §e⚠", 0, 20, 0);
                                 }
-                                for(Player p : getPlayers()){
-                                    if(!plugin.deadPlayers.contains(p.getName())){
+                                for (Player p : getPlayers()) {
+                                    if (!plugin.deadPlayers.contains(p.getName())) {
                                         Block block = p.getLocation().subtract(0, 0.1, 0).getBlock();
                                         if (block.getType() != Material.AIR && plugin.zoomoLives.get(p.getName()) == 2) {
                                             zoomoLives.replace(p.getName(), 1);
@@ -9287,12 +9419,13 @@ public final class Showdown2 extends JavaPlugin implements Listener {
     }
 
 
-    public void initiateZoomoFinaleIslands(){
+    public void initiateZoomoFinaleIslands() {
         BukkitTask task = new BukkitRunnable() {
             int timeLeft = 141;
+
             @Override
             public void run() {
-                if(runningTimers.containsKey("zoomogo")) {
+                if (runningTimers.containsKey("zoomogo")) {
                     if (!pausedTimers.contains("zoomogo")) {
                         timeLeft--;
                         runningTimers.get("zoomogo").setValue(timeLeft);
@@ -9383,7 +9516,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         runningTimers.put("zoomogo", new AbstractMap.SimpleEntry<>(task, 141));
     }
 
-    public int[] zoomoFinaleIslands(int index){
+    public int[] zoomoFinaleIslands(int index) {
 
         int[][] coords = {
                 {1918, 1479},
@@ -9404,10 +9537,10 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         };
 
 
-        return coords[index-1];
+        return coords[index - 1];
     }
 
-    public int[] zoomoDesertIslands(int index){
+    public int[] zoomoDesertIslands(int index) {
 
         int[][] coords = {
                 {-164, 698},
@@ -9432,7 +9565,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         };
 
 
-        return coords[index-1];
+        return coords[index - 1];
     }
 
     public void zoomoDesertRespawn(Player player) {
@@ -9440,8 +9573,8 @@ public final class Showdown2 extends JavaPlugin implements Listener {
 
         World world = Bukkit.getWorld("build");
 
-        Location corner1 = new Location(world,-273, 160, 752);
-        Location corner2 = new Location(world,-147, 160, 639);
+        Location corner1 = new Location(world, -273, 160, 752);
+        Location corner2 = new Location(world, -147, 160, 639);
 
         int minX = Math.min(corner1.getBlockX(), corner2.getBlockX());
         int maxX = Math.max(corner1.getBlockX(), corner2.getBlockX());
@@ -9491,8 +9624,8 @@ public final class Showdown2 extends JavaPlugin implements Listener {
 
         World world = Bukkit.getWorld("build");
 
-        Location corner1 = new Location(world,-101, 157, 539);
-        Location corner2 = new Location(world,12, 157, 870);
+        Location corner1 = new Location(world, -101, 157, 539);
+        Location corner2 = new Location(world, 12, 157, 870);
 
         int minX = Math.min(corner1.getBlockX(), corner2.getBlockX());
         int maxX = Math.max(corner1.getBlockX(), corner2.getBlockX());
@@ -9536,7 +9669,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         }
     }
 
-    public int[] zoomoIslands(int index){
+    public int[] zoomoIslands(int index) {
 
         int[][] coords = {
                 {-70, 567},
@@ -9570,10 +9703,10 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         };
 
 
-        return coords[index-1];
+        return coords[index - 1];
     }
 
-    public int[][] getZoomoSpawnBox(){
+    public int[][] getZoomoSpawnBox() {
         return new int[][]{
                 {-600, 124, 364},
                 {-605, 124, 350},
@@ -9614,26 +9747,26 @@ public final class Showdown2 extends JavaPlugin implements Listener {
 //        };
 //    }
 
-    public void summonIsland(int[] islandCoords){
+    public void summonIsland(int[] islandCoords) {
         int y = 136;
         activeIslands.add(new int[]{islandCoords[0], islandCoords[1]});
-        if(Objects.equals(zoomoMap, "§6§lDesert")){
+        if (Objects.equals(zoomoMap, "§6§lDesert")) {
             y = 130;
         }
-        if(currentRound == 3 && Objects.equals(zoomoMap, "§a§lAdrenaline Ravine")){
+        if (currentRound == 3 && Objects.equals(zoomoMap, "§a§lAdrenaline Ravine")) {
             y = 137;
         }
-        if(currentRound == 3 && Objects.equals(zoomoMap, "§6§lDesert")){
+        if (currentRound == 3 && Objects.equals(zoomoMap, "§6§lDesert")) {
             y = 129;
         }
-        if(finaleActive){
+        if (finaleActive) {
             y = -54;
         }
         Bukkit.getWorld("build").getBlockAt(islandCoords[0], y, islandCoords[1]).setType(Material.REDSTONE_BLOCK);
         Bukkit.getWorld("build").getBlockAt(islandCoords[0], y, islandCoords[1]).setType(Material.STONE);
     }
 
-    public void destroyIsland(int[] islandCoords){
+    public void destroyIsland(int[] islandCoords) {
         int y = 135;
         Iterator<int[]> it = activeIslands.iterator();
         while (it.hasNext()) {
@@ -9642,10 +9775,10 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                 break;
             }
         }
-        if(Objects.equals(zoomoMap, "§6§lDesert")){
+        if (Objects.equals(zoomoMap, "§6§lDesert")) {
             y = 128;
         }
-        if(finaleActive){
+        if (finaleActive) {
             y = -55;
         }
         final String name = ("islandtimer" + UUID.randomUUID());
@@ -9654,15 +9787,16 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         int finalY = y;
         BukkitTask task = new BukkitRunnable() {
             int timeLeft = 6;
+
             @Override
             public void run() {
-                if(runningTimers.containsKey(name)) {
+                if (runningTimers.containsKey(name)) {
                     if (!pausedTimers.contains(name)) {
                         runningTimers.get(name).setValue(timeLeft);
                         timeLeft--;
                         if (timeLeft == 0) {
-                            Bukkit.getWorld("build").getBlockAt(islandCoords[0], finalY -1, islandCoords[1]).setType(Material.REDSTONE_BLOCK);
-                            Bukkit.getWorld("build").getBlockAt(islandCoords[0], finalY -1, islandCoords[1]).setType(Material.STONE);
+                            Bukkit.getWorld("build").getBlockAt(islandCoords[0], finalY - 1, islandCoords[1]).setType(Material.REDSTONE_BLOCK);
+                            Bukkit.getWorld("build").getBlockAt(islandCoords[0], finalY - 1, islandCoords[1]).setType(Material.STONE);
                             runningTimers.remove(name);
                             cancel();
                         }
@@ -9678,17 +9812,17 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         runningTimers.put(name, new AbstractMap.SimpleEntry<>(task, 6));
     }
 
-    public void resetZoomoGo(){
+    public void resetZoomoGo() {
         lifeCap = false;
         deadPlayers.clear();
         deadTeams.clear();
-        if(currentRound == 1) {
+        if (currentRound == 1) {
             playerKillCount.clear();
         }
         zoomoLives.clear();
         activeIslands.clear();
-        for(Player player : getPlayers()){
-            if(currentRound == 1) {
+        for (Player player : getPlayers()) {
+            if (currentRound == 1) {
                 playerKillCount.put(player.getName(), 0);
             }
             zoomoLives.put(player.getName(), 2);
@@ -9696,8 +9830,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
     }
 
 
-
-    public void startGubGame(){
+    public void startGubGame() {
         pvpArenaManager.disablePvPArena();
         multiplier = GameOrderConfig.get().getDouble("multiplier");
         fillVotingSpace(5);
@@ -9708,15 +9841,16 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         resetModeFullPoints();
         BukkitTask task = new BukkitRunnable() {
             int timeLeft = 61;
+
             @Override
             public void run() {
-                if(!pausedTimers.contains("gubgamestart")) {
+                if (!pausedTimers.contains("gubgamestart")) {
                     timeLeft--;
                     runningTimers.get("gubgamestart").setValue(timeLeft);
                     bossBarBgTest();
                     switch (timeLeft) {
                         case 60:
-                            for(Player p : getPlayers()){
+                            for (Player p : getPlayers()) {
                                 lastHitPlayer.put(p.getName(), "");
                             }
                             teamTeleport("gubgame", 5);
@@ -9732,7 +9866,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                             }
                             currentMode = "Gub Game";
 //                            addToGameOrder(currentMode);
-                            for(Player p : Bukkit.getOnlinePlayers()){
+                            for (Player p : Bukkit.getOnlinePlayers()) {
                                 Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "usc setScoreboard " + p.getName() + " GubGame");
                             }
                             for (Player player : getPlayers()) {
@@ -9774,7 +9908,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                             for (Player player : getPlayers()) {
                                 player.getInventory().addItem(firstKit);
                             }
-                            for(Player p : Bukkit.getOnlinePlayers()){
+                            for (Player p : Bukkit.getOnlinePlayers()) {
                                 messagePlayer(p, """
                                         §8
                                         §8
@@ -9784,7 +9918,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                             }
                             break;
                         case 5, 4, 3, 2, 1:
-                            playSoundAll(Sound.BLOCK_NOTE_BLOCK_BIT, 0.3F*(6-timeLeft));
+                            playSoundAll(Sound.BLOCK_NOTE_BLOCK_BIT, 0.3F * (6 - timeLeft));
                             for (Player player : Bukkit.getOnlinePlayers()) {
                                 player.sendTitle("§c§l▶ " + timeLeft + " ◀", "", 0, 20, 20);
                             }
@@ -9815,16 +9949,16 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         gubGameKills.clear();
         gubKitKills.clear();
         playerKillCount.clear();
-        for(Player p : getPlayers()) {
+        for (Player p : getPlayers()) {
             gubGameKills.put(p.getName(), 0);
             playerKillCount.put(p.getName(), 0);
         }
-        for(int i = 1; i <= 14; i++){
+        for (int i = 1; i <= 14; i++) {
             gubKitKills.put(i, 0);
         }
     }
 
-    public void startSurvivalGames(){
+    public void startSurvivalGames() {
         pvpArenaManager.disablePvPArena();
         multiplier = GameOrderConfig.get().getDouble("multiplier");
         fillVotingSpace(6);
@@ -9832,22 +9966,23 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         setPreviousPlacements();
         plugin.shopAllowed = false;
         clearInventories();
-        if(currentRound == 1){
+        if (currentRound == 1) {
             resetModeFullPoints();
         }
         currentBorderRadius = 236;
         newBorderRadius = 236;
         BukkitTask task = new BukkitRunnable() {
             int timeLeft = 61;
+
             @Override
             public void run() {
-                if(!pausedTimers.contains("survivalgamesstart")) {
+                if (!pausedTimers.contains("survivalgamesstart")) {
                     timeLeft--;
                     runningTimers.get("survivalgamesstart").setValue(timeLeft);
                     bossBarBgTest();
                     switch (timeLeft) {
                         case 60:
-                            for(Player p : getPlayers()){
+                            for (Player p : getPlayers()) {
                                 lastHitPlayer.put(p.getName(), "");
                             }
                             teamTeleport("sg", 5);
@@ -9866,7 +10001,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                             for (Player p : Bukkit.getOnlinePlayers()) {
                                 Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "usc setScoreboard " + p.getName() + " SurvivalGames");
                             }
-                            for(Player player : getPlayers()){
+                            for (Player player : getPlayers()) {
                                 PotionEffect PotionEffect = new PotionEffect(PotionEffectType.SLOW_FALLING, 90, 1, false, false);
                                 player.addPotionEffect(PotionEffect);
                                 ghostManager.removeGhostPlayer(player.getName());
@@ -9908,7 +10043,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                             }
                             break;
                         case 5, 4, 3, 2, 1:
-                            playSoundAll(Sound.BLOCK_NOTE_BLOCK_BIT, 0.3F*(6-timeLeft));
+                            playSoundAll(Sound.BLOCK_NOTE_BLOCK_BIT, 0.3F * (6 - timeLeft));
                             for (Player player : Bukkit.getOnlinePlayers()) {
                                 player.sendTitle("§c§l▶ " + timeLeft + " ◀", "", 0, 20, 20);
                             }
@@ -9940,9 +10075,10 @@ public final class Showdown2 extends JavaPlugin implements Listener {
     public void startGracePeriod() {
         BukkitTask task2 = new BukkitRunnable() {
             int timeLeft = 61;
+
             @Override
             public void run() {
-                if(!pausedTimers.contains("graceperiod")) {
+                if (!pausedTimers.contains("graceperiod")) {
                     timeLeft--;
                     runningTimers.get("graceperiod").setValue(timeLeft);
                     switch (timeLeft) {
@@ -9954,11 +10090,11 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                         case 0:
                             for (Player player : Bukkit.getOnlinePlayers()) {
                                 messagePlayer(player, """
-                                §f
-                                §f
-                                §c§lGRACE PERIOD IS OVER!"
-                                §f
-                                """);
+                                        §f
+                                        §f
+                                        §c§lGRACE PERIOD IS OVER!"
+                                        §f
+                                        """);
                             }
                             pvpEnabled = true;
                             runningTimers.remove("graceperiod");
@@ -9976,11 +10112,11 @@ public final class Showdown2 extends JavaPlugin implements Listener {
     }
 
 
-    public void resetSurvivalGames(){
+    public void resetSurvivalGames() {
         deadPlayers.clear();
         deadTeams.clear();
         playerKillCount.clear();
-        for(Player player : getPlayers()){
+        for (Player player : getPlayers()) {
             playerKillCount.put(player.getName(), 0);
         }
     }
@@ -10011,26 +10147,72 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         return playerPoints;
     }
 
+    public void displaySurvivingPlayers(List<String> survivingPlayers) {
+        StringBuilder message = new StringBuilder();
+        int size = survivingPlayers.size();
+
+        for (int i = 0; i < size; i++) {
+            message.append(getPlayerDisplayName(survivingPlayers.get(i)));
+
+            if (i < size - 2) {
+                message.append(hex("#b8e7ff")).append(", ");
+            } else if (i == size - 2) {
+                message.append(hex("#b8e7ff")).append(" and ");
+            }
+        }
+
+        for(Player p : Bukkit.getOnlinePlayers()) {
+            p.sendMessage("""
+            §e👑 §7» §7
+            """ + message + """
+            §8 §8""" + hex("#b8e7ff") + """
+            survived until the end of the round!
+            §8
+            """);
+        }
+    }
+
+    public LinkedHashMap<String, Double> getReadyCheckLeaderboard() {
+
+        HashMap<String, Double> readyAverages = new HashMap<>();
+
+        for (String player : PlayerConfig.get().getConfigurationSection("players").getKeys(false)) {
+            List<Integer> placements = ReadyStatsConfig.get().getIntegerList("readystats." + player + ".placements");
+            double average = placements.stream()
+                    .mapToInt(Integer::intValue)
+                    .average()
+                    .orElse(32.0);
+            readyAverages.put(player, average);
+        }
+
+        return readyAverages.entrySet().stream()
+                .sorted(Map.Entry.comparingByValue())
+                .collect(Collectors.toMap(
+                        Map.Entry::getKey,
+                        Map.Entry::getValue,
+                        (a, b) -> a,
+                        LinkedHashMap::new));
+    }
 
 
     public LinkedHashMap<String, Integer> sortByValue() {
 
         HashMap<String, Integer> teamPoints = new HashMap<>();
 
-        for (String team : TeamsConfig.get().getConfigurationSection("teams").getKeys(false)){
+        for (String team : TeamsConfig.get().getConfigurationSection("teams").getKeys(false)) {
             teamPoints.put(team, TeamsConfig.get().getInt("teams." + team + ".points"));
         }
 
-        List<Map.Entry<String, Integer>> list = new LinkedList<>(teamPoints.entrySet());
-
-        list.sort(Map.Entry.comparingByValue(Comparator.reverseOrder()));
-
-        LinkedHashMap<String, Integer> sortedMap = new LinkedHashMap<>();
-        for (Map.Entry<String, Integer> entry : list) {
-            sortedMap.put(entry.getKey(), entry.getValue());
-        }
-
-        return sortedMap;
+//        List<Map.Entry<String, Integer>> list = new LinkedList<>(teamPoints.entrySet());
+//
+//        list.sort(Map.Entry.comparingByValue(Comparator.reverseOrder()));
+//
+//        LinkedHashMap<String, Integer> sortedMap = new LinkedHashMap<>();
+//        for (Map.Entry<String, Integer> entry : list) {
+//            sortedMap.put(entry.getKey(), entry.getValue());
+//        }
+        return sortTeamsMapFormatted(teamPoints);
+//        return sortedMap;
     }
 
     public LinkedHashMap<String, Integer> sortMap(HashMap map) {
@@ -10045,6 +10227,31 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         }
 
         return sortedMap;
+    }
+
+    public LinkedHashMap<String, Integer> sortTeamsMapFormatted(HashMap map) {
+
+        List<Map.Entry<String, Integer>> list = new LinkedList<>(map.entrySet());
+
+        List<Map.Entry<String, Integer>> scoringTeams = list.stream()
+                .filter(entry -> entry.getValue() > 0)
+                .sorted(Map.Entry.comparingByValue(Comparator.reverseOrder()))
+                .toList();
+
+        List<String> teams = new ArrayList<>(List.of("RubyRaiders", "AmberAmbushers", "TopazTroopers", "KyaniteKillers", "DiamondDestroyers", "SapphireSoldiers", "SmithsoniteSlayers", "CrystalCrashers"));
+
+        LinkedHashMap<String, Integer> sortedMap = new LinkedHashMap<>();
+        for (Map.Entry<String, Integer> entry : scoringTeams) {
+            sortedMap.put(entry.getKey(), entry.getValue());
+            teams.remove(entry.getKey());
+        }
+
+        for(String team : teams) {
+            sortedMap.put(team, 0);
+        }
+
+        return sortedMap;
+
     }
 
     public LinkedHashMap<Integer, Integer> sortIntMap(HashMap map) {
@@ -10069,15 +10276,19 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         return hex("#26AFEC") + "§m§l ".repeat(37);
     }
 
+    public String voidDivider() {
+        return hex("#8461CF") + "§m§l ".repeat(37);
+    }
+
     public String angryDivider() {
         return hex("#FF5736") + "§m§l ".repeat(37);
     }
 
 
-    public void getTeamModePoints(){
-        for(Player player : Bukkit.getOnlinePlayers()) {
+    public void getTeamModePoints() {
+        for (Player player : Bukkit.getOnlinePlayers()) {
             messagePlayer(player, "§8");
-            messagePlayer(player, plugin.hex("#FFAB36") + "ʜɪɢʜᴇsᴛ ᴘᴇʀғᴏʀᴍɪɴɢ ᴛᴇᴀᴍs ᴛʜɪs ʀᴏᴜɴᴅ:");
+            messagePlayer(player, plugin.hex("#FFAB36") + "§lʜɪɢʜᴇsᴛ ᴘᴇʀғᴏʀᴍɪɴɢ ᴛᴇᴀᴍs ᴛʜɪs ʀᴏᴜɴᴅ:");
             int placement = 0;
             for (String key : sortMap(modeTeamPoints).keySet()) {
                 placement++;
@@ -10087,10 +10298,10 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         }
     }
 
-    public void getTeamModeFullPoints(){
-        for(Player player : Bukkit.getOnlinePlayers()) {
+    public void getTeamModeFullPoints() {
+        for (Player player : Bukkit.getOnlinePlayers()) {
             messagePlayer(player, "§8");
-            messagePlayer(player, plugin.hex("#FF5736") + "ʜɪɢʜᴇsᴛ ᴘᴇʀғᴏʀᴍɪɴɢ ᴛᴇᴀᴍs ᴛʜɪs ɢᴀᴍᴇ:");
+            messagePlayer(player, plugin.hex("#FF5736") + "§lʜɪɢʜᴇsᴛ ᴘᴇʀғᴏʀᴍɪɴɢ ᴛᴇᴀᴍs ᴛʜɪs ɢᴀᴍᴇ:");
             int placement = 0;
             for (String key : sortMap(modeTeamFullPoints).keySet()) {
                 placement++;
@@ -10100,28 +10311,32 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         }
     }
 
-    public void getPlayerModePoints(){
+    public void getPlayerModePoints() {
         int index = 1;
         List<String> players = new ArrayList<>(sortMap(modePoints).keySet());
         List<Integer> points = new ArrayList<>(sortMap(modePoints).values());
-        for(Player player : Bukkit.getOnlinePlayers()) {
+        for (Player player : Bukkit.getOnlinePlayers()) {
             messagePlayer(player, "§8");
-            messagePlayer(player, plugin.hex("#FFAB36") + "ᴍᴏᴅᴇ ɪɴᴅɪᴠ ʟᴇᴀᴅᴇʀs");
+            messagePlayer(player, plugin.hex("#FFAB36") + "§lᴍᴏᴅᴇ ɪɴᴅɪᴠ ʟᴇᴀᴅᴇʀs");
             for (int i = 0; i <= 7; i++) {
-                if(players.size() >= i+1) {
+                if (players.size() >= i + 1) {
                     if (players.get(i) != null && points.get(i) != null) {
 //                        messagePlayer(player, String.format("%-15s%15s", i+1 + ". " + getPlayerDisplayName(players.get(i)), "§e§l\uD83D\uDCB0" + points.get(i)));
-                        messagePlayer(player, formatLine(i+1 + ". " + getPlayerDisplayName(players.get(i)), "§e§l\uD83D\uDCB0" + points.get(i), 210));
+                        messagePlayer(player, formatLine(i + 1 + ". " + getPlayerDisplayName(players.get(i)), "§e§l\uD83D\uDCB0" + points.get(i), 210));
                     }
                 }
             }
+            messagePlayer(player, "§f§l• • •");
         }
-        for(Player p : getPlayers()) {
+        for (Player p : getPlayers()) {
             index = 1;
             for (String player2 : players) {
-                if (p.getName().equals(player2)){
+                if (p.getName().equals(player2)) {
+                    if(index < 9) {
+                        break;
+                    }
 //                    messagePlayer(p, String.format("%-15s%15s", index + ". " + getPlayerDisplayName(players.get(index-1)), "§e§l\uD83D\uDCB0" + points.get(index-1)));
-                    messagePlayer(p, formatLine(index + ". " + getPlayerDisplayName(players.get(index-1)), "§e§l\uD83D\uDCB0" + points.get(index-1), 210));
+                    messagePlayer(p, formatLine(index + ". " + getPlayerDisplayName(players.get(index - 1)), "§e§l\uD83D\uDCB0" + points.get(index - 1), 210));
                     break;
                 }
                 index++;
@@ -10129,14 +10344,14 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         }
     }
 
-    public void countVotes(){
+    public void countVotes() {
         modeVotes.clear();
         int totalvotes = 0;
-        for(int i = 187; i <= 230; i++){
-            for(int j = 713; j <= 756; j++){
+        for (int i = 187; i <= 230; i++) {
+            for (int j = 713; j <= 756; j++) {
                 totalvotes++;
                 Material block = Bukkit.getServer().getWorld("build").getBlockAt(i, 139, j).getType();
-                if(woolModes.containsKey(block)) {
+                if (woolModes.containsKey(block)) {
                     if (modeVotes.containsKey(woolModes.get(block))) {
                         modeVotes.put(woolModes.get(block), modeVotes.get(woolModes.get(block)) + 1);
                     } else {
@@ -10147,25 +10362,26 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         }
         List<String> leaderMode = new ArrayList<>(sortMap(modeVotes).keySet());
         List<Integer> leaderModeVotes = new ArrayList<>(sortMap(modeVotes).values());
-        if(leastVotes){
+        if (leastVotes) {
             Collections.reverse(leaderMode);
             Collections.reverse(leaderModeVotes);
         }
-        int totalOutOfTwenty = round((double) leaderModeVotes.getFirst() /totalvotes*20);
-        float percentageFirst = ((float) leaderModeVotes.getFirst() /totalvotes)*100;
+        int totalOutOfTwenty = round((double) leaderModeVotes.getFirst() / totalvotes * 20);
+        float percentageFirst = ((float) leaderModeVotes.getFirst() / totalvotes) * 100;
         playSoundAll(Sound.ENTITY_GENERIC_EXPLODE, 1.5F);
         BukkitTask task = new BukkitRunnable() {
             int percentElapsed = 0;
+
             @Override
             public void run() {
                 percentElapsed++;
-                if(percentElapsed <= totalOutOfTwenty || (totalOutOfTwenty < 1 && percentElapsed <= 20)) {
-                    for(Player player : Bukkit.getOnlinePlayers()) {
+                if (percentElapsed <= totalOutOfTwenty || (totalOutOfTwenty < 1 && percentElapsed <= 20)) {
+                    for (Player player : Bukkit.getOnlinePlayers()) {
                         StringBuilder percentprogress = new StringBuilder();
                         percentprogress.append("§e|".repeat(percentElapsed));
                         percentprogress.append("§8|".repeat(20 - percentElapsed));
-                        if(percentElapsed != totalOutOfTwenty) {
-                            percentprogress.append(" §e").append(roundToTwoDecimalPlaces((double)percentElapsed/20*100)).append("%");
+                        if (percentElapsed != totalOutOfTwenty) {
+                            percentprogress.append(" §e").append(roundToTwoDecimalPlaces((double) percentElapsed / 20 * 100)).append("%");
                         } else {
                             percentprogress.append(" §e").append(roundToTwoDecimalPlaces(percentageFirst)).append("%");
                         }
@@ -10184,14 +10400,15 @@ public final class Showdown2 extends JavaPlugin implements Listener {
             int indexAdd = 0;
             int indexRemove = 0;
             BlockData data = Bukkit.createBlockData(getKeyFromValue(woolModes, leaderMode.getFirst()));
+
             @Override
             public void run() {
-                if(plugin.runningTimers.containsKey(name)) {
+                if (plugin.runningTimers.containsKey(name)) {
                     if (!plugin.pausedTimers.contains(name)) {
                         timeLeft--;
                         plugin.runningTimers.get(name).setValue(timeLeft);
-                        if(timeLeft <= 81){
-                            if(indexAdd <= 43){
+                        if (timeLeft <= 81) {
+                            if (indexAdd <= 43) {
                                 summonVotingPiece(indexAdd, data);
                                 indexAdd++;
                             } else {
@@ -10199,7 +10416,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 cancel();
                             }
                         }
-                        if(indexRemove <= 43){
+                        if (indexRemove <= 43) {
                             removeVotingPiece(indexRemove, data);
                             indexRemove++;
                         }
@@ -10217,13 +10434,13 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         }.runTaskTimer(plugin, 0L, 2L);
 
         plugin.runningTimers.put(name, new AbstractMap.SimpleEntry<>(task2, 86));
-        for(Player player : Bukkit.getOnlinePlayers()) {
+        for (Player player : Bukkit.getOnlinePlayers()) {
             messagePlayer(player, " §f-  §e§lᴠᴏᴛɪɴɢ ʀᴇsᴜʟᴛs  §f-");
             int placement = 0;
             for (String key : leaderMode) {
                 placement++;
-                double percentage = roundToTwoDecimalPlaces(((double) leaderModeVotes.get(placement - 1) /totalvotes)*100);
-                messagePlayer(player, formatLine(placement + ". " + plugin.modeColors.get(key) + key, "§e§l" + leaderModeVotes.get(placement-1) + " spaces §e§o(" + percentage + "%)", 210));
+                double percentage = roundToTwoDecimalPlaces(((double) leaderModeVotes.get(placement - 1) / totalvotes) * 100);
+                messagePlayer(player, formatLine(placement + ". " + plugin.modeColors.get(key) + key, "§e§l" + leaderModeVotes.get(placement - 1) + " spaces §e§o(" + percentage + "%)", 210));
             }
             messagePlayer(player, "§f--------------------");
         }
@@ -10244,40 +10461,41 @@ public final class Showdown2 extends JavaPlugin implements Listener {
     }
 
     public int[][] voteSpaceLocations = {
-            { 233, 708 },
-            { 234, 713 },
-            { 235, 718 },
-            { 235, 723 },
-            { 236, 728 },
-            { 236, 733 },
-            { 237, 738 }
+            {233, 708},
+            {234, 713},
+            {235, 718},
+            {235, 723},
+            {236, 728},
+            {236, 733},
+            {237, 738}
     };
 
     public void fillVotingSpace(int gameIndex) {
         World world = Bukkit.getWorld("build");
-        for(int x = voteSpaceLocations[gameIndex][0]; x <= voteSpaceLocations[gameIndex][0] + 4; x++) {
-            for(int y = 140; y <= 144; y++){
-                for(int z = voteSpaceLocations[gameIndex][1]; z <= voteSpaceLocations[gameIndex][1] + 4; z++) {
+        for (int x = voteSpaceLocations[gameIndex][0]; x <= voteSpaceLocations[gameIndex][0] + 4; x++) {
+            for (int y = 140; y <= 144; y++) {
+                for (int z = voteSpaceLocations[gameIndex][1]; z <= voteSpaceLocations[gameIndex][1] + 4; z++) {
                     world.getBlockAt(x, y, z).setType(Material.TINTED_GLASS);
                 }
             }
         }
     }
 
-    public void changeMultiplier(double multiplierValue){
+    public void changeMultiplier(double multiplierValue) {
         BukkitTask task = new BukkitRunnable() {
             int timeLeft = 321;
             double t;
             String formatted;
             double eased;
             double progress;
+
             @Override
             public void run() {
-                if(runningTimers.containsKey("multiplierchange")) {
+                if (runningTimers.containsKey("multiplierchange")) {
                     if (!pausedTimers.contains("multiplierchange")) {
                         timeLeft--;
                         runningTimers.get("multiplierchange").setValue(timeLeft);
-                        if(timeLeft <= 280 && timeLeft > 140){
+                        if (timeLeft <= 280 && timeLeft > 140) {
                             t = (280 - timeLeft) / 140.0;
 
                             eased = 1 - Math.pow(1 - t, 2);
@@ -10286,20 +10504,20 @@ public final class Showdown2 extends JavaPlugin implements Listener {
 
                             formatted = String.format("%.2f", progress);
 
-                            for(Player p : Bukkit.getOnlinePlayers()){
+                            for (Player p : Bukkit.getOnlinePlayers()) {
                                 p.sendTitle("§f§lᴍᴜʟᴛɪᴘʟɪᴇʀ", "§e§l" + formatted + "x", 0, 20, 0);
                             }
                         }
                         switch (timeLeft) {
                             case 320:
                                 formatted = String.format("%.2f", multiplier);
-                                for(Player p : Bukkit.getOnlinePlayers()){
+                                for (Player p : Bukkit.getOnlinePlayers()) {
                                     p.sendTitle("§f§lᴍᴜʟᴛɪᴘʟɪᴇʀ", "§e§l" + formatted + "x", 0, 60, 0);
                                 }
                                 break;
                             case 140:
                                 formatted = String.format("%.2f", multiplierValue);
-                                for(Player p : Bukkit.getOnlinePlayers()){
+                                for (Player p : Bukkit.getOnlinePlayers()) {
                                     p.sendTitle("§f§lᴍᴜʟᴛɪᴘʟɪᴇʀ", "§e§l" + formatted + "x", 0, 20, 0);
                                 }
                                 multiplier = multiplierValue;
@@ -10322,13 +10540,13 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         runningTimers.put("multiplierchange", new AbstractMap.SimpleEntry<>(task, 320));
     }
 
-    public void startVoting(){
+    public void startVoting() {
 
         playerVote.clear();
 
         pvpArenaManager.disablePvPArena();
 
-        if(GameOrderConfig.get().getStringList("order").isEmpty()){
+        if (GameOrderConfig.get().getStringList("order").isEmpty()) {
             multiplier = 0.0;
             GameOrderConfig.get().set("multiplier", 0.0);
             GameOrderConfig.save();
@@ -10336,27 +10554,28 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         clearInventories();
 
         thrownSnowballs.clear();
-        for(Player p : Bukkit.getOnlinePlayers()){
+        for (Player p : Bukkit.getOnlinePlayers()) {
             thrownSnowballs.put(p, new ArrayList<>());
         }
         BukkitTask task = new BukkitRunnable() {
             int timeLeft = 106;
+
             @Override
             public void run() {
-                if(runningTimers.containsKey("voting")) {
+                if (runningTimers.containsKey("voting")) {
                     if (!pausedTimers.contains("voting")) {
                         timeLeft--;
                         bossBarBgTest();
                         runningTimers.get("voting").setValue(timeLeft);
                         switch (timeLeft) {
                             case 105:
-                                switch(GameOrderConfig.get().getStringList("order").size()){
+                                switch (GameOrderConfig.get().getStringList("order").size()) {
                                     case 0:
                                         changeMultiplier(1.0);
                                         break;
-                                    case 2,4,6:
-                                        changeMultiplier(multiplier+0.5);
-                                        playSoundAll(Sound.BLOCK_BEACON_ACTIVATE, (float) ((multiplier+0.5)/2));
+                                    case 2, 4, 6:
+                                        changeMultiplier(multiplier + 0.5);
+                                        playSoundAll(Sound.BLOCK_BEACON_ACTIVATE, (float) ((multiplier + 0.5) / 2));
                                         break;
                                     default:
                                         timeLeft = 91;
@@ -10421,18 +10640,18 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 playSoundAll(Sound.BLOCK_NOTE_BLOCK_BIT, 1);
                                 break;
                             case 67:
-                                switch(GameOrderConfig.get().getStringList("order").size()){
-                                    case 1,4:
+                                switch (GameOrderConfig.get().getStringList("order").size()) {
+                                    case 1, 4:
                                         votingMode = "guns";
                                         break;
-                                    case 2,5:
+                                    case 2, 5:
                                         votingMode = "bounce";
                                         break;
                                     default:
                                         votingMode = "walk";
                                         break;
                                 }
-                                if(Objects.equals(votingMode, "guns")){
+                                if (Objects.equals(votingMode, "guns")) {
                                     ItemStack stack = new ItemStack(Material.BOW);
                                     ItemMeta meta = stack.getItemMeta();
                                     meta.setItemModel(new NamespacedKey("amongus", "voteblaster"));
@@ -10447,17 +10666,17 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                     for (Player player : Bukkit.getOnlinePlayers()) {
                                         player.sendTitle("§f§lᴠᴏᴛᴇ ᴍᴏᴅᴇ", "§a§lBlasters", 0, 40, 20);
                                         messagePlayer(player, """
-                                            §8
-                                            §8
-                                            §f§lᴠᴏᴛᴇ ᴍᴏᴅᴇ: §a§lBlasters!
-                                            §fGrab your blaster, charge it up using §aRight Click§f, then release and paint!
-                                            §8
-                                            """);
+                                                §8
+                                                §8
+                                                §f§lᴠᴏᴛᴇ ᴍᴏᴅᴇ: §a§lBlasters!
+                                                §fGrab your blaster, charge it up using §aRight Click§f, then release and paint!
+                                                §8
+                                                """);
                                         player.getInventory().addItem(stack);
                                         player.getInventory().setItem(35, arrow);
                                     }
                                 }
-                                if(Objects.equals(votingMode, "bounce")){
+                                if (Objects.equals(votingMode, "bounce")) {
                                     ItemStack stack = new ItemStack(Material.BOW);
                                     ItemMeta meta = stack.getItemMeta();
                                     meta.setItemModel(new NamespacedKey("amongus", "slingshot"));
@@ -10470,7 +10689,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                     arrowmeta.setDisplayName("§f§lARROW!");
                                     arrow.setItemMeta(arrowmeta);
 
-                                    for(Player p : getPlayers()){
+                                    for (Player p : getPlayers()) {
                                         SulfurCube cube = (SulfurCube) p.getWorld().spawnEntity(p.getLocation(), EntityType.SULFUR_CUBE);
 
                                         EntityEquipment equipment = cube.getEquipment();
@@ -10486,26 +10705,26 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                     for (Player player : Bukkit.getOnlinePlayers()) {
                                         player.sendTitle("§f§lᴠᴏᴛᴇ ᴍᴏᴅᴇ", "§7§lBounce", 0, 40, 20);
                                         messagePlayer(player, """
-                                            §8
-                                            §8
-                                            §f§lᴠᴏᴛᴇ ᴍᴏᴅᴇ: §7§lBounce!
-                                            §fGrab your slingshot, charge it up using §aRight Click§f, then release and get sent flying on your sulfur companion!
-                                            §8
-                                            """);
+                                                §8
+                                                §8
+                                                §f§lᴠᴏᴛᴇ ᴍᴏᴅᴇ: §7§lBounce!
+                                                §fGrab your slingshot, charge it up using §aRight Click§f, then release and get sent flying on your sulfur companion!
+                                                §8
+                                                """);
                                         player.getInventory().addItem(stack);
                                         player.getInventory().setItem(35, arrow);
                                     }
                                 }
-                                if(Objects.equals(votingMode, "walk")){
+                                if (Objects.equals(votingMode, "walk")) {
                                     for (Player player : Bukkit.getOnlinePlayers()) {
                                         player.sendTitle("§f§lᴠᴏᴛᴇ ᴍᴏᴅᴇ", "§e§lWalk!", 0, 40, 20);
                                         messagePlayer(player, """
-                                            §8
-                                            §8
-                                            §f§lᴠᴏᴛᴇ ᴍᴏᴅᴇ: §e§lWalk!
-                                            §fRun as fast as you can to turn the floor below you into your voted mode, your boots are your paintbrush!
-                                            §8
-                                            """);
+                                                §8
+                                                §8
+                                                §f§lᴠᴏᴛᴇ ᴍᴏᴅᴇ: §e§lWalk!
+                                                §fRun as fast as you can to turn the floor below you into your voted mode, your boots are your paintbrush!
+                                                §8
+                                                """);
                                     }
                                 }
                                 break;
@@ -10522,7 +10741,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                             """);
                                 }
 
-                                if(votingMode.equals("bounce")){
+                                if (votingMode.equals("bounce")) {
                                     votingTask = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
 
                                         if (!plugin.votingEnabled || !plugin.votingMode.equals("bounce")) {
@@ -10648,7 +10867,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                     player.getInventory().clear();
                                 }
 
-                                if(votingMode.equals("bounce") && votingTask != null) {
+                                if (votingMode.equals("bounce") && votingTask != null) {
                                     votingTask.cancel();
 
                                     Iterator<SulfurCube> iterator = plugin.votingCubes.iterator();
@@ -10707,12 +10926,13 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         runningTimers.put("voting", new AbstractMap.SimpleEntry<>(task, 91));
     }
 
-    public void startWishBook(){
+    public void startWishBook() {
         BukkitTask task = new BukkitRunnable() {
             int timeLeft = 21;
+
             @Override
             public void run() {
-                if(runningTimers.containsKey("wishes")) {
+                if (runningTimers.containsKey("wishes")) {
                     if (!pausedTimers.contains("wishes")) {
                         timeLeft--;
                         bossBarBgTest();
@@ -10792,14 +11012,15 @@ public final class Showdown2 extends JavaPlugin implements Listener {
     }
 
 
-    public void startPresentHunt(int round){
+    public void startPresentHunt(int round) {
 
         BukkitTask task = new BukkitRunnable() {
             int timeLeft = 136;
             int index = (4 * round) - 4;
+
             @Override
             public void run() {
-                if(runningTimers.containsKey("presenthunt")) {
+                if (runningTimers.containsKey("presenthunt")) {
                     if (!pausedTimers.contains("presenthunt")) {
                         timeLeft--;
                         bossBarBgTest();
@@ -10814,7 +11035,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 break;
                             case 132:
                                 for (Player player : Bukkit.getOnlinePlayers()) {
-                                    if(round == 1) {
+                                    if (round == 1) {
                                         player.playSound(player.getLocation(), phStartSound[0], SoundCategory.VOICE, 1F, 1F);
                                         messagePlayer(player, """
                                                 §8
@@ -10823,7 +11044,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                                 §fI have a special task for you all!
                                                 §8
                                                 """);
-                                    } else if (round == 2){
+                                    } else if (round == 2) {
                                         player.playSound(player.getLocation(), phRoundStartSound[1], SoundCategory.VOICE, 1F, 1F);
                                         messagePlayer(player, """
                                                 §8
@@ -10845,7 +11066,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 }
                                 break;
                             case 120:
-                                if(round == 1) {
+                                if (round == 1) {
                                     for (Player player : Bukkit.getOnlinePlayers()) {
                                         player.playSound(player.getLocation(), phStartSound[1], SoundCategory.VOICE, 1F, 1F);
                                         messagePlayer(player, """
@@ -10886,9 +11107,9 @@ public final class Showdown2 extends JavaPlugin implements Listener {
 
                                 allPresents.addAll(lobbyPresents.keySet());
 
-                                for(int i = 1; i <= PresentsConfig.get().getConfigurationSection("presents").getKeys(false).size(); i++){
+                                for (int i = 1; i <= PresentsConfig.get().getConfigurationSection("presents").getKeys(false).size(); i++) {
                                     Location loc = PresentsConfig.get().getLocation("presents.loc" + i).clone();
-                                    loc.setY(loc.getY()+0.5);
+                                    loc.setY(loc.getY() + 0.5);
                                     tempBD = Bukkit.getWorld("build").spawn(loc, BlockDisplay.class);
 
                                     tempBD.setBlock(Material.ENDER_CHEST.createBlockData());
@@ -10903,7 +11124,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 }
                                 allPresents.addAll(lobbyPresents.keySet());
                                 int randNum;
-                                for(int i = 0; i < 60; i++){
+                                for (int i = 0; i < 60; i++) {
                                     randNum = rand.nextInt(allPresents.size());
                                     allPresents.get(randNum).remove();
                                     allPresents.remove(randNum);
@@ -10928,7 +11149,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 break;
                             case 75:
                                 for (Player player : Bukkit.getOnlinePlayers()) {
-                                    player.playSound(player.getLocation(), phDialogue[1+index], SoundCategory.VOICE, 1F, 1F);
+                                    player.playSound(player.getLocation(), phDialogue[1 + index], SoundCategory.VOICE, 1F, 1F);
                                 }
                                 break;
                             case 60:
@@ -10942,8 +11163,8 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                             §8
                                             """);
                                 }
-                                for(BlockDisplay bd : lobbyPresents.keySet()){
-                                    if(lobbyPresents.containsKey(bd)) {
+                                for (BlockDisplay bd : lobbyPresents.keySet()) {
+                                    if (lobbyPresents.containsKey(bd)) {
                                         if (lobbyPresents.get(bd)) {
                                             for (Player player : Bukkit.getOnlinePlayers()) {
                                                 bd.setGlowing(true);
@@ -10957,23 +11178,23 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                     }
                                 }
                                 for (Player player : Bukkit.getOnlinePlayers()) {
-                                    player.playSound(player.getLocation(), phDialogue[2+index], SoundCategory.VOICE, 1F, 1F);
+                                    player.playSound(player.getLocation(), phDialogue[2 + index], SoundCategory.VOICE, 1F, 1F);
                                 }
                                 break;
                             case 45:
                                 for (Player player : Bukkit.getOnlinePlayers()) {
-                                    player.playSound(player.getLocation(), phDialogue[3+index], SoundCategory.VOICE, 1F, 1F);
+                                    player.playSound(player.getLocation(), phDialogue[3 + index], SoundCategory.VOICE, 1F, 1F);
                                 }
                                 break;
                             case 30:
-                                if(round == 3){
+                                if (round == 3) {
                                     for (Player player : Bukkit.getOnlinePlayers()) {
-                                        player.playSound(player.getLocation(), phDialogue[4+index], SoundCategory.VOICE, 1F, 1F);
+                                        player.playSound(player.getLocation(), phDialogue[4 + index], SoundCategory.VOICE, 1F, 1F);
                                     }
                                 }
                                 break;
                             case 15:
-                                for(BlockDisplay present : lobbyPresents.keySet()){
+                                for (BlockDisplay present : lobbyPresents.keySet()) {
                                     present.remove();
                                 }
                                 playSoundAll(Sound.BLOCK_FIRE_EXTINGUISH, 1);
@@ -10989,7 +11210,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 break;
                             case 10:
                                 for (Player player : Bukkit.getOnlinePlayers()) {
-                                    if(round == 1) {
+                                    if (round == 1) {
                                         player.playSound(player.getLocation(), phRoundEnd[0], SoundCategory.VOICE, 1F, 1F);
                                         messagePlayer(player, """
                                                 §8
@@ -10998,7 +11219,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                                 §fI hope those points help you in your competition!
                                                 §8
                                                 """);
-                                    } else if (round == 2){
+                                    } else if (round == 2) {
                                         player.playSound(player.getLocation(), phRoundEnd[1], SoundCategory.VOICE, 1F, 1F);
                                         messagePlayer(player, """
                                                 §8
@@ -11039,16 +11260,16 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         runningTimers.put("presenthunt", new AbstractMap.SimpleEntry<>(task, 91));
     }
 
-    public void summonPowerUp(int time){
+    public void summonPowerUp(int time) {
         Random random = new Random();
-        int x = 187+random.nextInt(43);
-        int z = 713+random.nextInt(43);
+        int x = 187 + random.nextInt(43);
+        int z = 713 + random.nextInt(43);
         ItemStack tntItemStack = new ItemStack(Material.TNT);
-        Location coords = new Location(Bukkit.getWorld("build"), x,139,z);
+        Location coords = new Location(Bukkit.getWorld("build"), x, 139, z);
         Item powerUp = Bukkit.getWorld("build").dropItemNaturally(coords, tntItemStack);
         powerUp.setGlowing(true);
         coords.setY(142);
-        for(Player player : Bukkit.getOnlinePlayers()) {
+        for (Player player : Bukkit.getOnlinePlayers()) {
             player.sendMessage("""
                     §a
                     §a
@@ -11057,10 +11278,11 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                     """);
         }
         BukkitTask task = new BukkitRunnable() {
-            int timeLeft = time+1;
+            int timeLeft = time + 1;
+
             @Override
             public void run() {
-                if(runningTimers.containsKey("powerup")) {
+                if (runningTimers.containsKey("powerup")) {
                     if (!pausedTimers.contains("powerup")) {
                         timeLeft--;
                         runningTimers.get("powerup").setValue(timeLeft);
@@ -11088,7 +11310,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
 
         }.runTaskTimer(this, 0L, 20L);
 
-        runningTimers.put("powerup", new AbstractMap.SimpleEntry<>(task, time+1));
+        runningTimers.put("powerup", new AbstractMap.SimpleEntry<>(task, time + 1));
     }
 
 
@@ -11099,11 +11321,11 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         chickenBall = (LivingEntity) Bukkit.getWorld("build").spawnEntity(coords, EntityType.CHICKEN);
         messageConsole("Chicken spawned hopefully.");
 
-        for(Player player : Bukkit.getOnlinePlayers()){
+        for (Player player : Bukkit.getOnlinePlayers()) {
             glowingEntities.setGlowing(chickenBall, player, ChatColor.WHITE);
         }
 
-        for(Player player : Bukkit.getOnlinePlayers()) {
+        for (Player player : Bukkit.getOnlinePlayers()) {
             player.sendMessage("""
                     §a
                     §a
@@ -11113,12 +11335,13 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         }
 
         BukkitTask task = new BukkitRunnable() {
-            int timeLeft = time+1;
+            int timeLeft = time + 1;
+
             @Override
             public void run() {
-                if(runningTimers.containsKey("slimeBall")) {
+                if (runningTimers.containsKey("slimeBall")) {
                     if (!pausedTimers.contains("slimeBall")) {
-                        if(chickenBall.getLocation().clone().subtract(0, 1, 0).getBlock().getType() != Material.AIR) {
+                        if (chickenBall.getLocation().clone().subtract(0, 1, 0).getBlock().getType() != Material.AIR) {
                             messageConsole("Chicken ball touched ground.");
                             if (slimeBallVote != null) {
                                 for (Player player : Bukkit.getOnlinePlayers()) {
@@ -11176,7 +11399,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
 
         }.runTaskTimer(this, 0L, 20L);
 
-        runningTimers.put("slimeBall", new AbstractMap.SimpleEntry<>(task, time+1));
+        runningTimers.put("slimeBall", new AbstractMap.SimpleEntry<>(task, time + 1));
     }
 
 
@@ -11199,7 +11422,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         };
     }
 
-    public List<Integer> teamPlacementPoints(){
+    public List<Integer> teamPlacementPoints() {
         return List.of(25, 20, 15, 10, 8, 5, 2, 1);
     }
 
@@ -11216,21 +11439,21 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         return sb.toString();
     }
 
-    public void gameEnd(){
+    public void gameEnd() {
         runningTimers.clear();
-        for(Player player : Bukkit.getOnlinePlayers()) {
+        for (Player player : Bukkit.getOnlinePlayers()) {
             player.stopAllSounds();
             Objects.requireNonNull(player.getAttribute(Attribute.MOVEMENT_SPEED)).setBaseValue(0.1);
         }
 
-        if(crumblePearlTask != null) {
+        if (crumblePearlTask != null) {
             crumblePearlTask.cancel();
             crumblePearlTask = null;
         }
 
-        if(currentMode.equals("Dimension Dash")) {
+        if (currentMode.equals("Dimension Dash")) {
             ddTimer.cancel();
-            for(TextDisplay td : ddMapTiles){
+            for (TextDisplay td : ddMapTiles) {
                 td.remove();
             }
             ddMapTiles.clear();
@@ -11246,19 +11469,19 @@ public final class Showdown2 extends JavaPlugin implements Listener {
 //        int points = 32;
 //        int teamIndex = 0;
 
-        if(currentMode.equals("Zoomo Go") || currentMode.equals("Crumble Clash")){
+        if (currentMode.equals("Zoomo Go") || currentMode.equals("Crumble Clash")) {
 
             // ---------- INDIVIDUAL PLACEMENT ----------
             List<String> survivingPlayers = getPlayers().stream()
                     .map(Player::getName)
-                    .collect(Collectors.toList());
+                    .collect(toList());
             survivingPlayers.removeAll(deadPlayers);
 
             // Survivors all tie for 1st and get the max score
-            for(String player : survivingPlayers){
+            for (String player : survivingPlayers) {
                 earnPoints(player, 32, true);
                 Player p = Bukkit.getPlayer(player);
-                if(p != null){
+                if (p != null) {
                     messagePlayer(p, "§6You have earned §e§u\uD83D\uDCB0" + 32 + "§6 for your individual placement.");
                 }
             }
@@ -11268,11 +11491,11 @@ public final class Showdown2 extends JavaPlugin implements Listener {
             Collections.reverse(deathOrderReversed);
 
             int points2 = 32 - survivingPlayers.size();
-            for(String player : deathOrderReversed){
-                if(points2 < 1) break;
+            for (String player : deathOrderReversed) {
+                if (points2 < 1) break;
                 earnPoints(player, points2, true);
                 Player p = Bukkit.getPlayer(player);
-                if(p != null){
+                if (p != null) {
                     messagePlayer(p, "§6You have earned §e§u\uD83D\uDCB0" + points2 + "§6 for your individual placement.");
                 }
                 points2--;
@@ -11288,13 +11511,13 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                     .findFirst()
                     .orElse(null);
 
-            if(winningTeam != null){
+            if (winningTeam != null) {
                 int firstPlacePts = teamPlacementPoints().getFirst();
                 List<String> teamPlayers = TeamsConfig.get().getStringList("teams." + winningTeam + ".players");
-                for(String player : teamPlayers){
+                for (String player : teamPlayers) {
                     earnPoints(player, firstPlacePts, true);
                     Player p = Bukkit.getPlayer(player);
-                    if(p != null){
+                    if (p != null) {
                         messagePlayer(p, "§6You have earned §e§u\uD83D\uDCB0" + firstPlacePts + "§6 for your teams placement.");
                     }
                 }
@@ -11305,15 +11528,15 @@ public final class Showdown2 extends JavaPlugin implements Listener {
             Collections.reverse(teamDeathOrderReversed);
 
             int teamIndex2 = 1; // slot 0 (1st place) is taken by the winning team
-            for(String team2 : teamDeathOrderReversed){
-                if(teamIndex2 >= teamPlacementPoints().size()) break;
+            for (String team2 : teamDeathOrderReversed) {
+                if (teamIndex2 >= teamPlacementPoints().size()) break;
                 int pts = teamPlacementPoints().get(teamIndex2);
 
                 List<String> teamPlayers = TeamsConfig.get().getStringList("teams." + team2 + ".players");
-                for(String player : teamPlayers){
+                for (String player : teamPlayers) {
                     earnPoints(player, pts, true);
                     Player p = Bukkit.getPlayer(player);
-                    if(p != null){
+                    if (p != null) {
                         messagePlayer(p, "§6You have earned §e§u\uD83D\uDCB0" + pts + "§6 for your teams placement.");
                     }
                 }
@@ -11327,9 +11550,10 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         BukkitTask task = new BukkitRunnable() {
             int bridgeCourseId = 0;
             int timeLeft = 71;
+
             @Override
             public void run() {
-                if(!pausedTimers.contains("backtolobby")) {
+                if (!pausedTimers.contains("backtolobby")) {
                     timeLeft--;
                     runningTimers.get("backtolobby").setValue(timeLeft);
                     switch (timeLeft) {
@@ -11341,13 +11565,24 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                             currentBorderRadius = 236;
                             newBorderRadius = 236;
                             killRecord.clear();
-                            if(currentMode.equals("Dimension Dash")){
-                                for(TextDisplay text : ddPortalTitles){
+                            if (currentMode.equals("Dimension Dash")) {
+                                for (TextDisplay text : ddPortalTitles) {
                                     text.remove();
                                 }
                                 ddPortalTitles.clear();
                             }
-                            if(currentMode.equals("Crumble Clash")){
+
+                            if(currentMode.equals("Craftalot")
+                            || currentMode.equals("Push Point")) {
+
+                                Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                                    for(String player : PlayerConfig.get().getConfigurationSection("players").getKeys(false)) {
+                                        plugin.gameRecaps.get(player).roundRecap();
+                                    }
+                                }, 40L);
+                            }
+
+                            if (currentMode.equals("Crumble Clash")) {
                                 Iterator<ItemBox> iterator = plugin.itemBoxes.iterator();
 
                                 while (iterator.hasNext()) {
@@ -11356,15 +11591,15 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                     iterator.remove();
                                 }
                             }
-                            if(currentMode.equals("Slime Golf")){
-                                for(SulfurCube slime : slimeGolfSlime){
+                            if (currentMode.equals("Slime Golf")) {
+                                for (SulfurCube slime : slimeGolfSlime) {
                                     slime.remove();
                                 }
                                 for (SulfurCube cube : Bukkit.getWorld("build").getEntitiesByClass(SulfurCube.class)) {
                                     cube.remove();
                                 }
                             }
-                            if(currentMode.equals("Survival Games")){
+                            if (currentMode.equals("Survival Games")) {
                                 Bukkit.getWorld("build").getBlockAt(-200, 32, -730).setType(Material.AIR);
                                 Bukkit.getWorld("build").getBlockAt(-199, 32, -730).setType(Material.REDSTONE_BLOCK);
                             }
@@ -11384,9 +11619,9 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 healFeedPlayer(player);
 
                             }
-                            if(currentMode.equals("Bridge Builders")){
+                            if (currentMode.equals("Bridge Builders")) {
 
-                                for(String team : TeamsConfig.get().getConfigurationSection("teams").getKeys(false)){
+                                for (String team : TeamsConfig.get().getConfigurationSection("teams").getKeys(false)) {
                                     bbModes.put(team, "End");
                                 }
 
@@ -11406,21 +11641,21 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                             .filter(e -> e.getValue().containsKey(courseId))
                                             .map(e -> Map.entry(e.getKey(), e.getValue().get(courseId)))
                                             .sorted(Map.Entry.<String, Integer>comparingByValue().reversed()) // Sort highest first
-                                            .collect(Collectors.toList());
+                                            .collect(toList());
 
                                     sortedTimesPerCourse.put(courseId, sortedList);
                                 }
-                                for(Player player : Bukkit.getOnlinePlayers()){
+                                for (Player player : Bukkit.getOnlinePlayers()) {
                                     player.sendTitle("💎", "§7Build times:", 0, 60, 40);
                                     ItemStack pumpkin = new ItemStack(Material.CARVED_PUMPKIN);
                                     player.getInventory().clear();
                                     player.getInventory().setHelmet(pumpkin);
                                 }
                             } else {
-                                if(((currentMode.equals("Slime Golf") || currentMode.equals("Dimension Dash") || currentMode.equals("Zoomo Go")) && currentRound == 1) || ((currentMode.equals("Zoomo Go") || currentMode.equals("Slime Golf")) && currentRound == 2) || (currentMode.equals("Push Point") && currentRound < 7) || (currentMode.equals("Crumble Clash") && currentRound < 3)){
+                                if (((currentMode.equals("Slime Golf") || currentMode.equals("Dimension Dash") || currentMode.equals("Zoomo Go")) && currentRound == 1) || ((currentMode.equals("Zoomo Go") || currentMode.equals("Slime Golf")) && currentRound == 2) || (currentMode.equals("Push Point") && currentRound < 7) || (currentMode.equals("Crumble Clash") && currentRound < 3)) {
                                     timerLabel = "Round Over:";
-                                    if(currentMode.equals("Zoomo Go") || currentMode.equals("Crumble Clash")){
-                                        for(Player player : Bukkit.getOnlinePlayers()){
+                                    if (currentMode.equals("Zoomo Go") || currentMode.equals("Crumble Clash")) {
+                                        for (Player player : Bukkit.getOnlinePlayers()) {
                                             player.sendTitle("🦑", "§e★ " + plugin.getTeamDisplayName(winningTeam), 0, 60, 40);
                                         }
                                     } else {
@@ -11429,15 +11664,15 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                         }
                                     }
                                 } else if (currentMode.equals("Survival Games")) {
-                                    for(Player player : Bukkit.getOnlinePlayers()){
+                                    for (Player player : Bukkit.getOnlinePlayers()) {
                                         player.sendTitle("💎", "§e★ " + plugin.getTeamDisplayName(winningTeam), 0, 60, 40);
                                         ItemStack pumpkin = new ItemStack(Material.CARVED_PUMPKIN);
                                         player.getInventory().clear();
                                         player.getInventory().setHelmet(pumpkin);
                                     }
                                 } else {
-                                    if(currentMode.equals("Zoomo Go")){
-                                        for(Player player : Bukkit.getOnlinePlayers()){
+                                    if (currentMode.equals("Zoomo Go")) {
+                                        for (Player player : Bukkit.getOnlinePlayers()) {
                                             player.sendTitle("💎", "§e★ " + plugin.getTeamDisplayName(winningTeam), 0, 60, 40);
                                             ItemStack pumpkin = new ItemStack(Material.CARVED_PUMPKIN);
                                             player.getInventory().clear();
@@ -11460,59 +11695,59 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                             bridgeBuildTimeHandling(bridgeCourseId);
                             break;
                         case 54:
-                            if(currentMode.equals("Zoomo Go") && currentRound < 3){
-                                if(currentRound == 1) {
+                            if (currentMode.equals("Zoomo Go") && currentRound < 3) {
+                                if (currentRound == 1) {
                                     teleportPlayers(TeleportConfig.get().getLocation("players.zoomointermission"), 0);
                                     teleportSpectators(TeleportConfig.get().getLocation("players.zoomointermission"), 0);
                                 }
-                                if(currentRound == 2){
+                                if (currentRound == 2) {
                                     teleportPlayers(TeleportConfig.get().getLocation("players.zoomointermission2"), 0);
                                     teleportSpectators(TeleportConfig.get().getLocation("players.zoomointermission2"), 0);
                                 }
-                                for(Player p : getPlayers()){
+                                for (Player p : getPlayers()) {
                                     p.setGameMode(GameMode.ADVENTURE);
                                     p.getInventory().clear();
                                 }
                             }
-                            if(currentMode.equals("Slime Golf") && currentRound == 1){
+                            if (currentMode.equals("Slime Golf") && currentRound == 1) {
                                 teleportPlayers(TeleportConfig.get().getLocation("players.slimeintermission"), 0);
                                 teleportSpectators(TeleportConfig.get().getLocation("players.slimeintermission"), 0);
-                                for(Player p : getPlayers()){
+                                for (Player p : getPlayers()) {
                                     p.setGameMode(GameMode.ADVENTURE);
                                     p.getInventory().clear();
                                 }
                             }
-                            if(currentMode.equals("Slime Golf") && currentRound > 1){
+                            if (currentMode.equals("Slime Golf") && currentRound > 1) {
                                 teleportPlayers(TeleportConfig.get().getLocation("players.slimeintermission2"), 0);
                                 teleportSpectators(TeleportConfig.get().getLocation("players.slimeintermission2"), 0);
-                                for(Player p : getPlayers()){
+                                for (Player p : getPlayers()) {
                                     p.setGameMode(GameMode.ADVENTURE);
                                     p.getInventory().clear();
                                 }
                             }
-                            if(currentMode.equals("Colour Dash") && currentRound < 2){
+                            if (currentMode.equals("Colour Dash") && currentRound < 2) {
                                 teleportPlayers(TeleportConfig.get().getLocation("players.cdintermission"), 0);
                                 teleportSpectators(TeleportConfig.get().getLocation("players.cdintermission"), 0);
-                                for(Player p : getPlayers()){
+                                for (Player p : getPlayers()) {
                                     p.setGameMode(GameMode.ADVENTURE);
                                     p.getInventory().clear();
                                 }
                             }
                             break;
                         case 50:
-                            for(Entity entities : Bukkit.getWorld("build").getEntities()){
-                                if(entities instanceof BlockDisplay){
+                            for (Entity entities : Bukkit.getWorld("build").getEntities()) {
+                                if (entities instanceof BlockDisplay) {
                                     entities.remove();
                                 }
                             }
                             winningTeam = "";
-                            if(currentMode.equals("Survival Games")){
+                            if (currentMode.equals("Survival Games")) {
                                 Bukkit.getWorld("build").getBlockAt(-199, 32, -730).setType(Material.AIR);
                             }
-                            if(currentMode.equals("Slime Golf")) {
+                            if (currentMode.equals("Slime Golf")) {
                                 slimeGolfTimes();
                             } else {
-                                if(!currentMode.equals("Push Point")) {
+                                if (!currentMode.equals("Push Point")) {
                                     for (boolean truefalse : plugin.teamShown) {
                                         if (truefalse) {
                                             getPlayerModePoints();
@@ -11521,23 +11756,25 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                     }
                                 }
                             }
-                            if(currentMode.equals("Push Point")){
+                            if (currentMode.equals("Push Point")) {
                                 pushPointPercentages();
                             }
                             break;
                         case 45:
-                            if((currentMode.equals("Push Point") && currentRound == 7)
-                            || (currentMode.equals("Zoomo Go") && currentRound == 3)
-                            || (currentMode.equals("Slime Golf") && currentRound == 3)
-                            || (currentMode.equals("Dimension Dash") && currentRound == 2)
-                            || (currentMode.equals("Crumble Clash") && currentRound == 3)) {
-                                for(GameRecap recap : gameRecaps.values()) {
+                            if ((currentMode.equals("Push Point") && currentRound == 7)
+                                    || (currentMode.equals("Zoomo Go") && currentRound == 3)
+                                    || (currentMode.equals("Dimension Dash") && currentRound == 2)
+                                    || (currentMode.equals("Crumble Clash") && currentRound == 3)
+                                    || (currentMode.equals("Slime Golf") && currentRound == 3)
+                                    || (currentMode.equals("Craftalot"))
+                                    || (currentMode.equals("Bridge Builders"))) {
+                                for (GameRecap recap : gameRecaps.values()) {
                                     recap.gameRecap();
                                 }
                             }
                             break;
                         case 42:
-                            if(!currentMode.equals("Push Point")) {
+                            if (!currentMode.equals("Push Point")) {
                                 for (boolean truefalse : plugin.teamShown) {
                                     if (truefalse) {
                                         getTeamModePoints();
@@ -11546,20 +11783,20 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 }
                             }
 
-                            if(currentMode.equals("Push Point")){
+                            if (currentMode.equals("Push Point")) {
                                 getCurrentPPStandings();
                             }
                             ppActive = false;
                             break;
                         case 40:
-                            if(currentMode.equals("Push Point")){
-                                for(TextDisplay text : new ArrayList<>(wallTexts.values())){
+                            if (currentMode.equals("Push Point")) {
+                                for (TextDisplay text : new ArrayList<>(wallTexts.values())) {
                                     text.remove();
                                 }
-                                for(TextDisplay text : new ArrayList<>(wallPushersTexts.values())){
+                                for (TextDisplay text : new ArrayList<>(wallPushersTexts.values())) {
                                     text.remove();
                                 }
-                                for(ItemDisplay wall : new ArrayList<>(mapWalls.keySet())){
+                                for (ItemDisplay wall : new ArrayList<>(mapWalls.keySet())) {
                                     wall.remove();
                                 }
 
@@ -11568,52 +11805,52 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 wallPushersTexts.clear();
                                 finalPushMovements.clear();
                             }
-                            if(currentMode.equals("Zoomo Go") && currentRound < 3){
+                            if (currentMode.equals("Zoomo Go") && currentRound < 3) {
                                 currentRound++;
                                 startZoomoGo();
                                 for (Player player : Bukkit.getOnlinePlayers()) {
                                     messagePlayer(player, """
-                                        §8
-                                        §8
-                                        §8[§c§l🛫§8] §cStarting Round §c""" + currentRound + """
-                                        ..
-                                        §8
-                                        """);
+                                            §8
+                                            §8
+                                            §8[§c§l🛫§8] §cStarting Round §c""" + currentRound + """
+                                            ..
+                                            §8
+                                            """);
                                 }
                                 runningTimers.remove("backtolobby");
                                 cancel();
-                            } else if(currentMode.equals("Slime Golf") && currentRound < 3){
+                            } else if (currentMode.equals("Slime Golf") && currentRound < 3) {
                                 currentRound++;
                                 startSlimeGolf();
                                 for (Player player : Bukkit.getOnlinePlayers()) {
                                     messagePlayer(player, """
-                                        §8
-                                        §8
-                                        §8[§c§l🛫§8] §cStarting Round §c""" + currentRound + """
-                                        ..
-                                        §8
-                                        """);
+                                            §8
+                                            §8
+                                            §8[§c§l🛫§8] §cStarting Round §c""" + currentRound + """
+                                            ..
+                                            §8
+                                            """);
                                 }
                                 runningTimers.remove("backtolobby");
                                 cancel();
-                            } else if(currentMode.equals("Dimension Dash") && currentRound < 2){
+                            } else if (currentMode.equals("Dimension Dash") && currentRound < 2) {
                                 currentRound++;
                                 startDimensionDash();
                                 for (Player player : Bukkit.getOnlinePlayers()) {
                                     messagePlayer(player, """
-                                        §8
-                                        §8
-                                        §8[§c§l🛫§8] §cStarting round """ + currentRound + """
-                                        ..
-                                        §8
-                                        """);
+                                            §8
+                                            §8
+                                            §8[§c§l🛫§8] §cStarting round """ + currentRound + """
+                                            ..
+                                            §8
+                                            """);
                                 }
                                 World world2 = Bukkit.getWorld("build");
-                                for(int i = 0; i <= 1; i++) {
+                                for (int i = 0; i <= 1; i++) {
                                     world2.getBlockAt(plugin.cdWallCoords[i][0], plugin.cdWallCoords[i][1] - 1, plugin.cdWallCoords[i][2]).setType(Material.REDSTONE_BLOCK);
                                     world2.getBlockAt(plugin.cdWallCoords[i][0], plugin.cdWallCoords[i][1] - 1, plugin.cdWallCoords[i][2]).setType(Material.DIRT);
                                 }
-                                for(int i = 2; i <= 4; i++) {
+                                for (int i = 2; i <= 4; i++) {
                                     world2.getBlockAt(plugin.cdWallCoords[i][0], plugin.cdWallCoords[i][1], plugin.cdWallCoords[i][2]).setType(Material.REDSTONE_BLOCK);
                                     world2.getBlockAt(plugin.cdWallCoords[i][0], plugin.cdWallCoords[i][1], plugin.cdWallCoords[i][2]).setType(Material.DIRT);
                                 }
@@ -11621,7 +11858,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 world2.getBlockAt(78, 138, 1235).setType(Material.AIR);
                                 runningTimers.remove("backtolobby");
                                 cancel();
-                            } else if(currentMode.equals("Push Point") && currentRound < 7) {
+                            } else if (currentMode.equals("Push Point") && currentRound < 7) {
                                 currentRound++;
                                 startPushPoint();
                                 for (Player player : Bukkit.getOnlinePlayers()) {
@@ -11635,21 +11872,42 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 }
                                 runningTimers.remove("backtolobby");
                                 cancel();
-                            } else if(currentMode.equals("Crumble Clash") && currentRound < 3){
+                            } else if (currentMode.equals("Crumble Clash") && currentRound < 3) {
                                 currentRound++;
                                 startCrumbleClash();
                                 for (Player player : Bukkit.getOnlinePlayers()) {
                                     messagePlayer(player, """
-                                        §8
-                                        §8
-                                        §8[§c§l🛫§8] §cStarting Round §c""" + currentRound + """
-                                        ..
-                                        §8
-                                        """);
+                                            §8
+                                            §8
+                                            §8[§c§l🛫§8] §cStarting Round §c""" + currentRound + """
+                                            ..
+                                            §8
+                                            """);
                                 }
                                 runningTimers.remove("backtolobby");
                                 cancel();
                             } else {
+                                setCurrentPlacements();
+                                List<String> modeLeaderName = new ArrayList<>(plugin.sortMap(plugin.modeFullPoints).keySet());
+                                for (Player player : getPlayers()) {
+                                    if (PlayerInfoConfig.get().getConfigurationSection("players").getKeys(false).contains(player.getName())) {
+                                        int placement = Integer.parseInt(PlaceholderAPI.setPlaceholders(player, "%mce24_eventplacement%"));
+                                        if (placement < PlayerInfoConfig.get().getInt("players." + player.getName() + ".highestplacement")) {
+                                            PlayerInfoConfig.get().set("players." + player.getName() + ".highestplacement", placement);
+                                            PlayerInfoConfig.save();
+                                        }
+                                        for (int i = 0; i < modeLeaderName.size(); i++) {
+                                            if (modeLeaderName.get(i).equalsIgnoreCase(player.getName())) {
+                                                if (i < PlayerInfoConfig.get().getInt("players." + player.getName() + ".bestgameplacement")) {
+                                                    PlayerInfoConfig.get().set("players." + player.getName() + ".bestgameplacement", i + 1);
+                                                    PlayerInfoConfig.get().set("players." + player.getName() + ".bestgame", currentMode);
+                                                    PlayerInfoConfig.save();
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+//                                postGame();
                                 incentivesHandler.clearIncentives();
                                 for (Player player : Bukkit.getOnlinePlayers()) {
                                     messagePlayer(player, """
@@ -11662,26 +11920,6 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 teleportPlayers(TeleportConfig.get().getLocation("players.lobby"), 5);
                                 teleportSpectators(TeleportConfig.get().getLocation("spectators.lobby"), 5);
                                 plugin.shopAllowed = true;
-                                setCurrentPlacements();
-                                List<String> modeLeaderName = new ArrayList<>(plugin.sortMap(plugin.modeFullPoints).keySet());
-                                for(Player player : getPlayers()){
-                                    if(PlayerInfoConfig.get().getConfigurationSection("players").getKeys(false).contains(player.getName())){
-                                        int placement = Integer.parseInt(PlaceholderAPI.setPlaceholders(player, "%mce24_eventplacement%"));
-                                        if(placement < PlayerInfoConfig.get().getInt("players." + player.getName() + ".highestplacement")){
-                                            PlayerInfoConfig.get().set("players." + player.getName() + ".highestplacement", placement);
-                                            PlayerInfoConfig.save();
-                                        }
-                                        for(int i = 0; i < modeLeaderName.size(); i++) {
-                                            if(modeLeaderName.get(i).equalsIgnoreCase(player.getName())){
-                                                if(i < PlayerInfoConfig.get().getInt("players." + player.getName() + ".bestgameplacement")){
-                                                    PlayerInfoConfig.get().set("players." + player.getName() + ".bestgameplacement", i + 1);
-                                                    PlayerInfoConfig.get().set("players." + player.getName() + ".bestgame", currentMode);
-                                                    PlayerInfoConfig.save();
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
                             }
                             break;
                         case 37:
@@ -11697,7 +11935,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                             for (Player player : getPlayers()) {
                                 plugin.ghostManager.removeGhostPlayer(player.getName());
                             }
-                            for(Player p : Bukkit.getOnlinePlayers()) {
+                            for (Player p : Bukkit.getOnlinePlayers()) {
                                 p.getInventory().clear();
                                 ItemStack air = new ItemStack(Material.AIR);
                                 p.getInventory().clear();
@@ -11708,7 +11946,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                             for (Player player : getPlayers()) {
                                 player.setAllowFlight(false);
                             }
-                            if(GameOrderConfig.get().getStringList("order").size() < 6) {
+                            if (GameOrderConfig.get().getStringList("order").size() < 6) {
                                 runAldo();
                             }
                             deadPlayers.clear();
@@ -11717,24 +11955,21 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                             pvpArenaManager.enablePvPArena();
                             break;
                         case 30:
-                            if(GameOrderConfig.get().getStringList("order").size() == 6){
+                            if (GameOrderConfig.get().getStringList("order").size() == 6) {
                                 changeMultiplier(2.5);
-                                for(int i = 0; i <= 7; i++){
+                                for (int i = 0; i <= 7; i++) {
                                     plugin.teamShown[i] = false;
                                 }
-                                for(Player p : Bukkit.getOnlinePlayers()){
+                                for (Player p : Bukkit.getOnlinePlayers()) {
                                     messagePlayer(p, """
-                                        §8
-                                        §8
-                                        §e§l[!] §6Points are now hidden!
-                                        §8
-                                        §8
-                                        """);
+                                            §8
+                                            §8
+                                            §e§l[!] §6Points are now hidden!
+                                            §8
+                                            §8
+                                            """);
                                 }
                             }
-                            runningTimers.remove("backtolobby");
-                            cancel();
-                            break;
                         default:
                             break;
                     }
@@ -11745,6 +11980,260 @@ public final class Showdown2 extends JavaPlugin implements Listener {
 
         runningTimers.put("backtolobby", new AbstractMap.SimpleEntry<>(task, 61));
     }
+
+
+    public void postGame() {
+
+        Location voidTeleportLoc = new Location(Bukkit.getWorld("build"),-174.5, 51, 234.5, 62.3F, 0);
+
+        BukkitTask task = new BukkitRunnable() {
+            int timeLeft = 76;
+
+            @Override
+            public void run() {
+                if (!pausedTimers.contains("voidworld")) {
+                    timeLeft--;
+                    runningTimers.get("voidworld").setValue(timeLeft);
+                    switch (timeLeft) {
+                        case 75:
+                            PotionEffect effect = new PotionEffect(PotionEffectType.DARKNESS, 180, 1, true);
+                            for(Player p : Bukkit.getOnlinePlayers()) {
+                                p.addPotionEffect(effect);
+                            }
+                            break;
+                        case 70:
+                            for (Player player : Bukkit.getOnlinePlayers()) {
+                                player.sendTitle("\uE023", "", 20, 60, 40);
+                            }
+                            break;
+                        case 66:
+                            for (Player player : Bukkit.getOnlinePlayers()) {
+                                player.teleport(voidTeleportLoc);
+                            }
+                            currentMode = "Void";
+                            for (Player player : Bukkit.getOnlinePlayers()) {
+                                plugin.ghostManager.removeGhostPlayer(player.getName());
+                            }
+                            for (Player p : Bukkit.getOnlinePlayers()) {
+                                p.getInventory().clear();
+                                ItemStack air = new ItemStack(Material.AIR);
+                                p.getInventory().clear();
+                                p.getInventory().setHelmet(air);
+                            }
+                            break;
+                        case 10:
+                            for (Player player : Bukkit.getOnlinePlayers()) {
+                                messagePlayer(player, """
+                                        §8
+                                        §8
+                                        §8[§c§l🛫§8] §cTeleporting back to the lobby..
+                                        §8
+                                        """);
+                            }
+                            teleportPlayers(TeleportConfig.get().getLocation("players.lobby"), 5);
+                            teleportSpectators(TeleportConfig.get().getLocation("spectators.lobby"), 5);
+                            plugin.shopAllowed = true;
+                            break;
+                        case 7:
+                            mongoManager.updateLeaderboardAsync(plugin, getPointsFromConfig(), getTeamPointsFromConfig(),
+                                    modeFullPoints, modeTeamFullPoints, currentMode);
+                            break;
+                        case 5:
+
+                            musicManager.restartMusicAll();
+
+
+                            currentMode = "Lobby";
+                            for (Player player : getPlayers()) {
+                                plugin.ghostManager.removeGhostPlayer(player.getName());
+                            }
+                            for (Player p : Bukkit.getOnlinePlayers()) {
+                                p.getInventory().clear();
+                                ItemStack air = new ItemStack(Material.AIR);
+                                p.getInventory().clear();
+                                p.getInventory().setHelmet(air);
+                            }
+                            break;
+                        case 4:
+                            for (Player player : getPlayers()) {
+                                player.setAllowFlight(false);
+                            }
+                            if (GameOrderConfig.get().getStringList("order").size() < 6) {
+                                runAldo();
+                            }
+                            deadPlayers.clear();
+                            deadTeams.clear();
+                            startLobbyInterval(61);
+                            pvpArenaManager.enablePvPArena();
+                            break;
+                        case 0:
+                            if (GameOrderConfig.get().getStringList("order").size() == 6) {
+                                changeMultiplier(2.5);
+                                for (int i = 0; i <= 7; i++) {
+                                    plugin.teamShown[i] = false;
+                                }
+                                for (Player p : Bukkit.getOnlinePlayers()) {
+                                    messagePlayer(p, """
+                                            §8
+                                            §8
+                                            §e§l[!] §6Points are now hidden!
+                                            §8
+                                            §8
+                                            """);
+                                }
+                            }
+                            runningTimers.remove("voidworld");
+                            cancel();
+                            break;
+                        default:
+                            break;
+                    }
+                }
+            }
+
+        }.runTaskTimer(this,0L,20L);
+        runningTimers.put("voidworld",new AbstractMap.SimpleEntry<>(task,61));
+    }
+
+    public void postFirstGame() {
+
+        Location voidTeleportLoc = new Location(Bukkit.getWorld("build"),-174.5, 51, 234.5, 62.3F, 0);
+
+        BukkitTask task = new BukkitRunnable() {
+            int timeLeft = 76;
+
+            @Override
+            public void run() {
+                if (!pausedTimers.contains("voidworld")) {
+                    timeLeft--;
+                    runningTimers.get("voidworld").setValue(timeLeft);
+                    switch (timeLeft) {
+                        case 75:
+                            PotionEffect effect = new PotionEffect(PotionEffectType.DARKNESS, 180, 1, true);
+                            for(Player p : Bukkit.getOnlinePlayers()) {
+                                p.addPotionEffect(effect);
+                            }
+                            break;
+                        case 70:
+                            for (Player player : Bukkit.getOnlinePlayers()) {
+                                player.sendTitle("\uE023", "", 20, 60, 20);
+                            }
+                            break;
+                        case 67:
+                            Bukkit.getWorld("build").setTime(14000);
+                            PotionEffect nightvision = new PotionEffect(PotionEffectType.NIGHT_VISION, 1120, 1, true);
+                            for (Player player : Bukkit.getOnlinePlayers()) {
+                                player.addPotionEffect(nightvision);
+                                player.teleport(voidTeleportLoc);
+                            }
+                            currentMode = "Void";
+                            for (Player player : Bukkit.getOnlinePlayers()) {
+                                plugin.ghostManager.removeGhostPlayer(player.getName());
+                            }
+                            for (Player p : Bukkit.getOnlinePlayers()) {
+                                p.getInventory().clear();
+                                ItemStack air = new ItemStack(Material.AIR);
+                                p.getInventory().clear();
+                                p.getInventory().setHelmet(air);
+                            }
+                            startCustomPan("void1");
+                            break;
+
+                        case 64:
+                            sendVoidInfo("§fᴡᴇʟᴄᴏᴍᴇ ᴛᴏ...", hex("#8461CF") + "The Otherside.");
+                            break;
+                        case 56:
+                            for(Player p : Bukkit.getOnlinePlayers()) {
+                                Random r = new Random();
+                                float random = 1F + r.nextFloat() * 0.3F;
+                                if (p.getName().equals("Shalomanon")) {
+                                    p.playSound(p.getLocation(), Sound.ITEM_GOAT_HORN_SOUND_7, 1F, random);
+                                } else {
+                                    p.playSound(p.getLocation(), Sound.ITEM_GOAT_HORN_SOUND_6, 1F, random);
+                                }
+                            }
+                            sendGameInfo(hex("#ABE1FF") + "§lWe've left the park...", "§fBut only temporarily! This is the space between gaps, outside of Showdown.");
+                            break;
+                        case 53:
+                            startCustomPan("void3");
+                            break;
+                        case 47:
+                            playSoundAll(Sound.ENTITY_ALLAY_AMBIENT_WITHOUT_ITEM, 1);
+                            sendGameInfo(hex("#ABE1FF") + "§lAn echo of the park. A chance to reflect.", "§fOnce a game is complete, you'll get a chance to review your performance during the games.");
+                            break;
+                        case 39:
+                            startCustomPan("void4");
+                            break;
+                        case 25:
+                            startCustomPan("void2");
+                            break;
+                        case 11:
+                            teleportPlayers(TeleportConfig.get().getLocation("players.lobby"), 0);
+                            teleportSpectators(TeleportConfig.get().getLocation("spectators.lobby"), 0);
+                            for(Player player : Bukkit.getOnlinePlayers()) player.sendTitle("\uE023", "", 0, 100, 20);
+                            plugin.shopAllowed = true;
+                            Bukkit.getWorld("build").setTime(0);
+                            musicManager.restartMusicAll();
+
+
+                            currentMode = "Lobby";
+                            for (Player player : getPlayers()) {
+                                plugin.ghostManager.removeGhostPlayer(player.getName());
+                                player.setGameMode(GameMode.ADVENTURE);
+                                player.getActivePotionEffects().clear();
+                            }
+                            for (Player p : Bukkit.getOnlinePlayers()) {
+                                p.getInventory().clear();
+                                ItemStack air = new ItemStack(Material.AIR);
+                                p.getInventory().clear();
+                                p.getInventory().setHelmet(air);
+                            }
+                            break;
+                        case 10:
+                            mongoManager.updateLeaderboardAsync(plugin, getPointsFromConfig(), getTeamPointsFromConfig(),
+                                    modeFullPoints, modeTeamFullPoints, currentMode);
+                            break;
+                        case 4:
+                            for (Player player : getPlayers()) {
+                                player.setAllowFlight(false);
+                            }
+                            if (GameOrderConfig.get().getStringList("order").size() < 6) {
+                                runAldo();
+                            }
+                            deadPlayers.clear();
+                            deadTeams.clear();
+                            startLobbyInterval(61);
+                            pvpArenaManager.enablePvPArena();
+                            break;
+                        case 0:
+                            if (GameOrderConfig.get().getStringList("order").size() == 6) {
+                                changeMultiplier(2.5);
+                                for (int i = 0; i <= 7; i++) {
+                                    plugin.teamShown[i] = false;
+                                }
+                                for (Player p : Bukkit.getOnlinePlayers()) {
+                                    messagePlayer(p, """
+                                            §8
+                                            §8
+                                            §e§l[!] §6Points are now hidden!
+                                            §8
+                                            §8
+                                            """);
+                                }
+                            }
+                            runningTimers.remove("voidworld");
+                            cancel();
+                            break;
+                        default:
+                            break;
+                    }
+                }
+            }
+
+        }.runTaskTimer(this,0L,20L);
+        runningTimers.put("voidworld",new AbstractMap.SimpleEntry<>(task,61));
+    }
+
 
     public String[] aldoLines1 = {
             "Wow first place that's incredible!",
@@ -12046,7 +12535,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
 
     public void playSoundAll(Sound sound, float pitch) {
         for(Player player : Bukkit.getOnlinePlayers()){
-            player.playSound(player.getLocation(), sound, 10, pitch);
+            player.playSound(player.getLocation(),  sound, SoundCategory.UI,10, pitch);
         }
     }
 
@@ -12884,6 +13373,9 @@ public final class Showdown2 extends JavaPlugin implements Listener {
 
         pvpArenaManager.disablePvPArena();
 
+        ReadyStatsConfig.get().set("readystats", null);
+        ReadyStatsConfig.save();
+
         shopAllowed = false;
         musicManager.stopMusicAll();
 
@@ -13165,15 +13657,15 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                             break;
                         case 3280:
                             for(Player p : Bukkit.getOnlinePlayers()){
-                                p.sendTitle("§e§lʙʀᴏᴜɢʜᴛ ᴛᴏ ʏᴏᴜ ʙʏ", "ᴛʜᴇ ᴘɪxᴇʟs ᴏғ ʜᴏᴘᴇ ᴛᴇᴀᴍ", 0, 50, 20);
+                                p.sendTitle("§e§lʙʀᴏᴜɢʜᴛ ᴛᴏ ʏᴏᴜ ʙʏ", "ᴀɴᴅ..", 0, 50, 20);
                             }
                             playSoundAll(Sound.BLOCK_NOTE_BLOCK_PLING, 1.8F);
                             break;
                         case 3240:
                             for(Player p : Bukkit.getOnlinePlayers()){
-                                p.sendTitle("§d§lɪɴ sᴜᴘᴘᴏʀᴛ ᴏғ", "REFUGE", 0, 50, 20);
+                                p.sendTitle("§e§lʙʀᴏᴜɢʜᴛ ᴛᴏ ʏᴏᴜ ʙʏ", "ᴛʜᴇ §x§F§F§D§2§3§9§ls§x§F§F§D§7§4§0§lʜ§x§F§F§D§C§4§7§lᴏ§x§F§F§E§1§4§E§lᴡ§x§F§F§E§6§5§5§lᴅ§x§F§F§E§B§5§C§lᴏ§x§F§F§F§0§6§3§lᴡ§x§F§F§F§5§6§A§lɴ ᴛᴇᴀᴍ", 0, 50, 20);
                             }
-                            playSoundAll(Sound.BLOCK_NOTE_BLOCK_PLING, 2.0F);
+                            playSoundAll(Sound.ENTITY_PLAYER_LEVELUP, 2.0F);
                             break;
                         case 3208:
                             Location aldoSpawn = new Location(Bukkit.getWorld("build"), 163.5, 143, 783.5);
@@ -13190,7 +13682,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                         case 3068:
                             playSoundAll(Sound.ENTITY_ALLAY_AMBIENT_WITHOUT_ITEM, 1F);
                             for(Player player : Bukkit.getOnlinePlayers()){
-                                player.spigot().sendMessage(ChatMessageType.ACTION_BAR, TextComponent.fromLegacy("⏳ §f§lMORE CHARITY!!!! WOOOOOO!!"));
+                                player.spigot().sendMessage(ChatMessageType.ACTION_BAR, TextComponent.fromLegacy("⏳ §f§lWho's ready for a game night??"));
                             }
                             break;
                         case 3008:
@@ -13201,13 +13693,13 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 } else {
                                     player.playSound(player.getLocation(), Sound.ITEM_GOAT_HORN_SOUND_6, 1F, random);
                                 }
-                                player.spigot().sendMessage(ChatMessageType.ACTION_BAR, TextComponent.fromLegacy("⏳ §f§lToday is all about raising awareness."));
+                                player.spigot().sendMessage(ChatMessageType.ACTION_BAR, TextComponent.fromLegacy("⏳ §f§lI turned 1 years old in August!"));
                             }
                             break;
                         case 2935:
                             playSoundAll(Sound.ENTITY_ALLAY_AMBIENT_WITHOUT_ITEM, 1F);
                             for(Player player : Bukkit.getOnlinePlayers()) {
-                                player.spigot().sendMessage(ChatMessageType.ACTION_BAR, TextComponent.fromLegacy("⏳ §f§lFor women and children dealing with domestic violence."));
+                                player.spigot().sendMessage(ChatMessageType.ACTION_BAR, TextComponent.fromLegacy("⏳ §f§lAnd Showdown is 6 years old this month?!"));
                             }
                             break;
                         case 2884:
@@ -13216,13 +13708,13 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                         case 2808:
                             playSoundAll(Sound.ENTITY_ALLAY_AMBIENT_WITHOUT_ITEM, 1F);
                             for(Player player : Bukkit.getOnlinePlayers()){
-                                player.spigot().sendMessage(ChatMessageType.ACTION_BAR, TextComponent.fromLegacy("⏳ §f§lProviding services and accomodation for those in need!"));
+                                player.spigot().sendMessage(ChatMessageType.ACTION_BAR, TextComponent.fromLegacy("⏳ §f§lWe've had some visual upgrades!"));
                             }
                             break;
                         case 2688:
                             playSoundAll(Sound.ENTITY_ALLAY_AMBIENT_WITHOUT_ITEM, 1F);
                             for(Player player : Bukkit.getOnlinePlayers()){
-                                player.spigot().sendMessage(ChatMessageType.ACTION_BAR, TextComponent.fromLegacy("⏳ §f§lSo let's have a great show today in support!"));
+                                player.spigot().sendMessage(ChatMessageType.ACTION_BAR, TextComponent.fromLegacy("⏳ §f§lThe teams look absolutely stylish!!!"));
                             }
                             break;
                         case 2639:
@@ -13238,7 +13730,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                                 } else {
                                     player.playSound(player.getLocation(), Sound.ITEM_GOAT_HORN_SOUND_6, 1F, random);
                                 }
-                                player.spigot().sendMessage(ChatMessageType.ACTION_BAR, TextComponent.fromLegacy("⏳ §f§lLet's reveal our charity champions!"));
+                                player.spigot().sendMessage(ChatMessageType.ACTION_BAR, TextComponent.fromLegacy("⏳ §f§lEnough faffing about.. let's get on with the show!"));
                             }
                             break;
                         case 3199, 3100, 3000, 2900, 2800, 2700, 2600:
@@ -13781,7 +14273,7 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                             world.getBlockAt(193, 138, 793).setType(Material.REDSTONE_BLOCK);
                             world.getBlockAt(193, 138, 793).setType(Material.AIR);
                             for(Player p : Bukkit.getOnlinePlayers()){
-                                p.sendTitle("\uD83D\uDC9B", "§x§5§4§5§E§B§6§lᴘ§x§5§4§6§8§C§0§lɪ§x§5§4§7§2§C§B§lx§x§5§4§7§C§D§5§lᴇ§x§5§4§8§5§D§F§lʟ§x§5§4§8§F§E§A§ls §x§5§4§9§1§E§B§lᴏ§x§5§4§8§8§E§2§lғ §x§5§4§7§7§D§1§lʜ§x§5§4§6§F§C§8§lᴏ§x§5§4§6§6§B§F§lᴘ§x§5§4§5§E§B§6§lᴇ", 0, 100, 40);
+                                p.sendTitle("\uD83D\uDC9B", "§x§3§9§E§F§F§F§lᴄ§x§4§2§E§8§F§F§lʜ§x§4§B§E§2§F§F§lᴀ§x§5§5§D§B§F§F§lᴢ§x§5§E§D§4§F§F§lᴢ§x§6§7§C§E§F§F§lᴀ§x§7§0§C§7§F§F§lɢ§x§7§9§C§0§F§F§lʀ§x§8§3§B§A§F§F§lᴀ§x§8§C§B§3§F§F§lᴍ §x§9§E§A§6§F§F§lɢ§x§A§7§9§F§F§F§lᴀ§x§B§1§9§9§F§F§lᴍ§x§B§A§9§2§F§F§lᴇ §x§C§C§8§5§F§F§lɴ§x§D§5§7§E§F§F§lɪ§x§D§F§7§7§F§F§lɢ§x§E§8§7§1§F§F§lʜ§x§F§1§6§A§F§F§lᴛ", 0, 100, 40);
                             }
                             break;
                         case 320:
@@ -14030,9 +14522,10 @@ public final class Showdown2 extends JavaPlugin implements Listener {
                     }
                     if(finaleActive) {
                         output2.append(getFinaleScoreboard());
-                    } else {
-                        output2.append(stats.getProgressString());
                     }
+//                    else {
+//                        output2.append(stats.getProgressString());
+//                    }
 //                    width = FontUtils.getStringWidth("\uD83D\uDCB0" + PlaceholderAPI.setPlaceholders(player, "%mce24_points%"));
 //                    blocks = Math.round((float) width / 6);
 //                    output.append("\uD83D\uDE2D\uDAFF\uDFFF").append("\uD83E\uDD13\uDAFF\uDFFF".repeat(blocks)).append("\uD83C\uDF59");
@@ -14417,6 +14910,112 @@ public final class Showdown2 extends JavaPlugin implements Listener {
         return builder.toString();
     }
 
+    public String killCard(String text, int frame, String colour) {
+        frame = Math.max(0, Math.min(FRAMES - 1, frame));
+        StringBuilder out = new StringBuilder();
+        out.append(hex(colour)).append((char) (0xE040 + frame));
+
+        if (frame == FRAMES - 1) {
+            out.append(getExactSpace(-CARD_ADVANCE));
+            out.append(centerTextInSlot(text, CARD_ADVANCE));
+        }
+
+        return out.toString();
+    }
+
+//    public void showKillCard(Player killer, String victim) {
+//        String name = killer.getName() + "killcard";
+//
+//        if (plugin.runningTimers.containsKey(name)) {
+//            plugin.runningTimers.get(name).getKey().cancel();
+//            plugin.runningTimers.remove(name);
+//        }
+//
+//        BukkitTask task = new BukkitRunnable() {
+//            int tick = 0;
+//
+//            @Override
+//            public void run() {
+//                if (!plugin.runningTimers.containsKey(name) || !killer.isOnline()) {
+//                    cancel();
+//                    return;
+//                }
+//                if (plugin.pausedTimers.contains(name)) return;
+//
+//                if (tick >= 60) {
+//                    killer.spigot().sendMessage(ChatMessageType.ACTION_BAR, TextComponent.fromLegacyText(""));
+//                    plugin.runningTimers.remove(name);
+//                    cancel();
+//                    return;
+//                }
+//
+//                int frame;
+//                if (tick < 10) {
+//                    frame = tick;
+//                } else if (tick < 10 + 40) {
+//                    frame = 9;
+//                } else {
+//                    frame = 9 - (tick - 10 - 40);
+//                }
+//
+//                plugin.runningTimers.get(name).setValue(60 - tick);
+//
+//                killer.spigot().sendMessage(ChatMessageType.ACTION_BAR,
+//                        TextComponent.fromLegacyText(killCard(getPlayerDisplayName(victim), frame)));
+//
+//                tick++;
+//            }
+//        }.runTaskTimer(plugin, 0L, 1L);
+//
+//        plugin.runningTimers.put(name, new AbstractMap.SimpleEntry<>(task, 61));
+//    }
+
+    public void showKillCard(Player killer, String victim, String colour) {
+        String name = killer.getName() + "killcard";
+
+        if (plugin.runningTimers.containsKey(name)) {
+            plugin.runningTimers.get(name).getKey().cancel();
+            plugin.runningTimers.remove(name);
+        }
+
+        BukkitTask task = new BukkitRunnable() {
+            int tick = 0;
+
+            @Override
+            public void run() {
+                if (!plugin.runningTimers.containsKey(name) || !killer.isOnline()) {
+                    cancel();
+                    return;
+                }
+                if (plugin.pausedTimers.contains(name)) return;
+
+                if (tick >= 56) {
+                    killer.spigot().sendMessage(ChatMessageType.ACTION_BAR, TextComponent.fromLegacyText(""));
+                    plugin.runningTimers.remove(name);
+                    cancel();
+                    return;
+                }
+
+                int frame;
+                if (tick < 6) {
+                    frame = new int[]{0, 2, 4, 6, 8, 9}[tick];
+                } else if (tick < 6 + 40) {
+                    frame = 9;
+                } else {
+                    frame = 9 - (tick - 6 - 40);
+                }
+
+                plugin.runningTimers.get(name).setValue(56 - tick);
+
+                killer.spigot().sendMessage(ChatMessageType.ACTION_BAR,
+                        TextComponent.fromLegacyText(killCard(getPlayerDisplayName(victim), frame, colour)));
+
+                tick++;
+            }
+        }.runTaskTimer(plugin, 0L, 1L);
+
+        plugin.runningTimers.put(name, new AbstractMap.SimpleEntry<>(task, 56));
+    }
     public void summonFirework(Location location, String team){
         World world = location.getWorld();
 

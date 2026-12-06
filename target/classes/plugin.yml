@@ -39,6 +39,22 @@ commands:
     description: Open emotes menu.
     usage: /<command>
     permission: mcevent.player
+  draft:
+    description: Open drafts menu.
+    usage: /<command>
+    permission: mcevent.draftmanager
+  message:
+    description: Message player.
+    usage: /<command>
+    permission: mcevent.player
+    aliases:
+      - msg
+  reply:
+    description: Reply to a player message.
+    usage: /<command>
+    permission: mcevent.player
+    aliases:
+      - r
 permissions:
   mcevent.player:
     description: Basic commands for players.

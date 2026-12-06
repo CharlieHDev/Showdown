@@ -26,8 +26,12 @@ public class FontUtils {
         for (char c : wider.toCharArray()) CHAR_WIDTHS.put(c, 4);
 
         // Widest characters (6 pixels)
-        String widest = "_abcdeghjmnopqrsuvwxyz@ABCDEFGHJKLMNOPQRSTUVWXYZᴀʙᴄᴅᴇғɢʜɪᴊᴋʟᴍɴᴏᴘʀsᴛᴜᴠᴡxʏᴢ";
+        String widest = "_-abcdeghjmnopqrsuvwxyz@ABCDEFGHJKLMNOPQRSTUVWXYZᴀʙᴄᴅᴇғɢʜɪᴊᴋʟᴍɴᴏᴘʀsᴛᴜᴠᴡxʏᴢ";
         for (char c : widest.toCharArray()) CHAR_WIDTHS.put(c, 5);
+
+        // Widest characters (7 pixels)
+        String teams = "❶❷❸❹❺❻❼❽🔧";
+        for (char c : teams.toCharArray()) CHAR_WIDTHS.put(c, 7);
 
         // Numbers 0-9
         for (char c = '0'; c <= '9'; c++) CHAR_WIDTHS.putIfAbsent(c, 5);

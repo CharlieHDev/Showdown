@@ -3,6 +3,7 @@ package me.chazzagram.showdown2.listeners;
 import me.chazzagram.showdown2.Showdown2;
 import me.chazzagram.showdown2.files.PlayerConfig;
 import me.chazzagram.showdown2.files.PlayerInfoConfig;
+import me.chazzagram.showdown2.files.ReadyStatsConfig;
 import net.md_5.bungee.api.ChatMessageType;
 import net.md_5.bungee.api.chat.TextComponent;
 import org.bukkit.Bukkit;
@@ -113,6 +114,11 @@ public class ProjectileEvent implements Listener {
                         PlayerInfoConfig.get().set("players." + player.getName() + ".bestreadycheck", plugin.readyPlayerCount);
                         PlayerInfoConfig.save();
                     }
+                    String path = "readystats." + player.getName() + ".placements";
+                    List<Integer> placements = ReadyStatsConfig.get().getIntegerList(path);
+                    placements.add(plugin.readyPlayerCount);
+                    ReadyStatsConfig.get().set(path, placements);
+                    ReadyStatsConfig.save();
                 }
                 plugin.summonFirework(player.getLocation(), PlayerConfig.get().getString("players." + player.getName() + ".team"));
             }

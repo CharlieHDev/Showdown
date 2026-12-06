@@ -3,7 +3,10 @@ package me.chazzagram.showdown2.commands;
 import me.chazzagram.showdown2.Showdown2;
 import me.chazzagram.showdown2.files.*;
 import me.chazzagram.showdown2.listeners.CrumbleKillData;
+import me.chazzagram.showdown2.recaps.CrumbleClashRecap;
 import me.chazzagram.showdown2.recaps.DimensionDashRecap;
+import me.chazzagram.showdown2.recaps.PushPointRecap;
+import me.chazzagram.showdown2.recaps.ZoomoGoRecap;
 import net.md_5.bungee.api.ChatMessageType;
 import net.md_5.bungee.api.chat.TextComponent;
 import org.bukkit.*;
@@ -87,6 +90,61 @@ public class MainCommand implements CommandExecutor {
             plugin.messageConsole("Invalid command.");
         } else {
             switch (args[0].toLowerCase()) {
+                case "givewaterwalk":
+                    if(plugin.currentMode.equals("Dimension Dash")) {
+                        if (args.length > 1) {
+                            if (Bukkit.getPlayer(args[1]) != null) {
+                                Player p = Bukkit.getPlayer(args[1]);
+                                if(plugin.getPlayers().contains(p)) {
+                                    ItemStack ironboots = new ItemStack(Material.IRON_BOOTS);
+                                    ItemMeta meta = ironboots.getItemMeta();
+                                    meta.setUnbreakable(true);
+                                    meta.addEnchant(Enchantment.DEPTH_STRIDER, 1, true);
+                                    ironboots.setItemMeta(meta);
+                                    p.getInventory().setBoots(ironboots);
+                                    p.addPotionEffect(new PotionEffect(PotionEffectType.DOLPHINS_GRACE, 1000000, 1, true, false));
+                                    p.sendTitle("", plugin.hex("#61FFD8") + "§l+ ᴅᴏʟᴘʜɪɴs ɢʀᴀᴄᴇ", 0, 40, 0);
+                                }
+                            }
+                        }
+                    }
+                    break;
+                case "removewaterwalk":
+                    if(plugin.currentMode.equals("Dimension Dash")) {
+                        if (args.length > 1) {
+                            if (Bukkit.getPlayer(args[1]) != null) {
+                                Player p = Bukkit.getPlayer(args[1]);
+                                if(plugin.getPlayers().contains(p)) {
+                                    ItemStack air = new ItemStack(Material.AIR);
+                                    p.getInventory().setBoots(air);
+                                    p.removePotionEffect(PotionEffectType.DOLPHINS_GRACE);
+                                    p.sendTitle("", plugin.hex("#61FFD8") + "§l- ᴅᴏʟᴘʜɪɴs ɢʀᴀᴄᴇ", 0, 40, 0);
+                                }
+                            }
+                        }
+                    }
+                    break;
+                case "switchwaterwalktotrident":
+                    if(plugin.currentMode.equals("Dimension Dash")) {
+                        if (args.length > 1) {
+                            if (Bukkit.getPlayer(args[1]) != null) {
+                                Player p = Bukkit.getPlayer(args[1]);
+                                if(plugin.getPlayers().contains(p)) {
+                                    ItemStack air = new ItemStack(Material.AIR);
+                                    p.getInventory().setBoots(air);
+                                    p.removePotionEffect(PotionEffectType.DOLPHINS_GRACE);
+                                    ItemStack trident = new ItemStack(Material.TRIDENT);
+                                    ItemMeta meta = trident.getItemMeta();
+                                    meta.setUnbreakable(true);
+                                    meta.addEnchant(Enchantment.RIPTIDE, 1, true);
+                                    trident.setItemMeta(meta);
+                                    p.getInventory().addItem(trident);
+                                    p.sendTitle("", plugin.hex("#61FFD8") + "§l- ᴅᴏʟᴘʜɪɴs ɢʀᴀᴄᴇ §b§l+ ᴛʀɪᴅᴇɴᴛ", 0, 40, 0);
+                                }
+                            }
+                        }
+                    }
+                    break;
                 case "giveelytra":
                     if(plugin.currentMode.equals("Dimension Dash")) {
                         if (args.length > 1) {
@@ -188,6 +246,24 @@ public class MainCommand implements CommandExecutor {
                                     ItemMeta meta = trident.getItemMeta();
                                     meta.setUnbreakable(true);
                                     meta.addEnchant(Enchantment.RIPTIDE, 2, true);
+                                    trident.setItemMeta(meta);
+                                    p.getInventory().remove(trident);
+                                    p.sendTitle("", "§b§l- ᴛʀɪᴅᴇɴᴛ", 0, 40, 0);
+                                }
+                            }
+                        }
+                    }
+                    break;
+                case "taketrident1":
+                    if(plugin.currentMode.equals("Dimension Dash")) {
+                        if (args.length > 1) {
+                            if (Bukkit.getPlayer(args[1]) != null) {
+                                Player p = Bukkit.getPlayer(args[1]);
+                                if(plugin.getPlayers().contains(p)) {
+                                    ItemStack trident = new ItemStack(Material.TRIDENT);
+                                    ItemMeta meta = trident.getItemMeta();
+                                    meta.setUnbreakable(true);
+                                    meta.addEnchant(Enchantment.RIPTIDE, 1, true);
                                     trident.setItemMeta(meta);
                                     p.getInventory().remove(trident);
                                     p.sendTitle("", "§b§l- ᴛʀɪᴅᴇɴᴛ", 0, 40, 0);
@@ -942,6 +1018,10 @@ public class MainCommand implements CommandExecutor {
                                                         String deathMessage = "§c❤ §7| " + plugin.getPlayerDisplayName(p.getName()) + " §7lost a life to " + plugin.getPlayerDisplayName(killerName);
 
                                                         if (player.getName().equals(killerName)) {
+                                                            plugin.showKillCard(player, p.getName(), "#FA3C3C");
+                                                            if (plugin.gameRecaps.get(killerName) instanceof ZoomoGoRecap zoomo) {
+                                                                zoomo.addKill();
+                                                            }
                                                             plugin.messagePlayer(player, "§e\uD83D\uDCB04 §7| " + deathMessage);
                                                         } else {
                                                             plugin.messagePlayer(player, deathMessage);
@@ -953,6 +1033,7 @@ public class MainCommand implements CommandExecutor {
                                             }
 
                                             plugin.zoomoLives.replace(args[1], 1);
+                                            plugin.lastHitPlayer.put(args[1], "");
                                             BukkitTask task = new BukkitRunnable() {
                                                 int timeLeft = 6;
 
@@ -1015,6 +1096,12 @@ public class MainCommand implements CommandExecutor {
                                             plugin.deadPlayers.add(args[1]);
                                             plugin.messagePlayer(p, "§c\uD83D\uDC80 §7| You died.");
                                             p.sendTitle("§c§lYou died.", "", 0, 20, 20);
+                                            if (plugin.gameRecaps.get(p.getName()) instanceof ZoomoGoRecap zoomo) {
+                                                zoomo.setSurvivalTime();
+                                            }
+                                            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                                                plugin.gameRecaps.get(p.getName()).roundRecap();
+                                            }, 40L);
                                             p.playSound(p.getLocation(), Sound.ENTITY_ARMADILLO_UNROLL_START, 1F, 1F);
                                             plugin.ghostManager.addGhostPlayer(p.getName());
                                             Bukkit.getScheduler().runTaskLater(plugin, () -> {
@@ -1042,7 +1129,11 @@ public class MainCommand implements CommandExecutor {
                                                     if (hasCredit) {
                                                         if (isKiller) {
                                                             plugin.messagePlayer(player, "§e\uD83D\uDCB016 §7| " + plugin.formatKillMessage(attacker, p.getName()));
+                                                            plugin.showKillCard(player, p.getName(), "#BD0000");
                                                             plugin.earnPoints(player.getName(), 16, true);
+                                                            if (plugin.gameRecaps.get(player.getName()) instanceof ZoomoGoRecap zoomo) {
+                                                                zoomo.addFinalKill();
+                                                            }
                                                         } else {
                                                             plugin.messagePlayer(player, "§e\uD83D\uDCB03 §7| " + plugin.formatKillMessage(attacker, p.getName()));
                                                             plugin.earnPoints(player.getName(), 3, true);
@@ -1053,7 +1144,14 @@ public class MainCommand implements CommandExecutor {
                                                     }
                                                 } else {
                                                     if (hasCredit) {
-                                                        plugin.messagePlayer(player, "§c\uD83D\uDC80 §7| " + plugin.formatKillMessage(attacker, p.getName()));
+                                                        if (isKiller) {
+                                                            plugin.messagePlayer(player, "§c\uD83D\uDC80 §7| " + plugin.formatKillMessage(attacker, p.getName()));
+                                                            plugin.showKillCard(player, p.getName(), "#BD0000");
+                                                            plugin.earnPoints(player.getName(), 16, true);
+                                                            if (plugin.gameRecaps.get(player.getName()) instanceof ZoomoGoRecap zoomo) {
+                                                                zoomo.addFinalKill();
+                                                            }
+                                                        }
                                                     } else {
                                                         plugin.messagePlayer(player, "§c\uD83D\uDC80 §7| " + plugin.formatDeathMessage(p.getName()));
                                                     }
@@ -1091,6 +1189,14 @@ public class MainCommand implements CommandExecutor {
                                                 if (Objects.equals(plugin.winningTeam, "")) {
                                                     plugin.winningTeam = "NO TEAM";
                                                 }
+
+                                                List<String> survivingPlayers = plugin.getPlayers().stream()
+                                                                .map(Player::getName)
+                                                                        .filter((player) -> !plugin.deadPlayers.contains(player))
+                                                                                .toList();
+
+                                                plugin.displaySurvivingPlayers(survivingPlayers);
+
                                                 plugin.runningTimers.remove("zoomogo");
                                                 plugin.gameEnd();
                                             }
@@ -1149,6 +1255,7 @@ public class MainCommand implements CommandExecutor {
                 case "ddchange":
                     if(args.length > 2){
                         Player p = Bukkit.getPlayer(args[2]);
+                        if(SpectatorConfig.get().getStringList("spectators").contains(p.getName())) break;
                         if(!plugin.currentMode.equals("Dimension Dash")) break;
                         if(plugin.ghostManager.getGhostPlayers().contains(args[2])) break;
                         if(p.getGameMode() != GameMode.SPECTATOR) {
@@ -1163,12 +1270,14 @@ public class MainCommand implements CommandExecutor {
                     break;
                 case "ddsetmap":
                     if(args.length > 1){
+                        Player p = Bukkit.getPlayer(args[1]);
+                        if(SpectatorConfig.get().getStringList("spectators").contains(p.getName())) break;
                         if(!plugin.currentMode.equals("Dimension Dash")) break;
                         if(plugin.ghostManager.getGhostPlayers().contains(args[1])) break;
                         if(Objects.equals(plugin.ddChosenMap, "")) {
                             plugin.ddChosenMap = plugin.ddMapVotes.get(args[1]);
-                            for (Player p : Bukkit.getOnlinePlayers()) {
-                                plugin.messagePlayer(p, """
+                            for (Player p2 : Bukkit.getOnlinePlayers()) {
+                                plugin.messagePlayer(p2, """
                                         §8
                                         §8
                                         §f""" + plugin.getPlayerDisplayName(args[1]) + """
@@ -1185,6 +1294,7 @@ public class MainCommand implements CommandExecutor {
                 case "ddteleport":
                     if(args.length > 2){
                         Player p = Bukkit.getPlayer(args[2]);
+                        if(SpectatorConfig.get().getStringList("spectators").contains(p.getName())) break;
                         if(!plugin.currentMode.equals("Dimension Dash")) break;
                         if(plugin.ghostManager.getGhostPlayers().contains(args[2])) break;
                         if(p.getGameMode() != GameMode.SPECTATOR) {
@@ -1257,6 +1367,7 @@ public class MainCommand implements CommandExecutor {
                 case "ddteleportback":
                     if(args.length > 2){
                         Player p = Bukkit.getPlayer(args[2]);
+                        if(SpectatorConfig.get().getStringList("spectators").contains(p.getName())) break;
                         if(plugin.ghostManager.getGhostPlayers().contains(args[2])) break;
                         if(p.getGameMode() != GameMode.SPECTATOR) {
                             String name = args[2] + "teleport";
@@ -1275,35 +1386,31 @@ public class MainCommand implements CommandExecutor {
                                                         p.addPotionEffect(darkness);
                                                         break;
                                                     case 2:
-                                                        Location tpLoc;
-                                                        if(plugin.currentRound == 1){
-                                                            tpLoc = new Location(Bukkit.getWorld("build"), 77, 140, 1127, 0, 0);
-                                                        } else {
-                                                            tpLoc = new Location(Bukkit.getWorld("build"), 77, 140, 1123, 180, 0);
-                                                        }
+                                                        World buildWorld = Bukkit.getWorld("build");
                                                         double mapBaseX = 77;
-
-                                                        switch(args[3]){
+                                                        switch (args[3]) {
                                                             case "2023": mapBaseX = -564; break;
                                                             case "SkiResort": mapBaseX = -976; break;
                                                             case "ChaosCanyon": mapBaseX = -1199; break;
                                                         }
 
-                                                        double playerX = p.getLocation().getX();
-                                                        double distance = Math.abs(playerX) - Math.abs(mapBaseX);
+                                                        double destBaseX = 77;
+                                                        double portalWidth = 35;
+
+                                                        double offset = p.getLocation().getX() - mapBaseX;
+
+                                                        Location tpLoc;
                                                         double targetX;
 
                                                         if (plugin.currentRound == 1) {
-                                                            targetX = 77 - distance;
-                                                            tpLoc.setYaw(p.getLocation().getYaw());
+                                                            tpLoc = new Location(buildWorld, 0, 140, 1127, p.getLocation().getYaw(), p.getLocation().getPitch());
+                                                            targetX = destBaseX + offset;
                                                         } else {
-                                                            targetX = (77 - 43) + distance;
-                                                            tpLoc.setYaw(p.getLocation().getYaw() + 180f);
+                                                            tpLoc = new Location(buildWorld, 0, 140, 1123, p.getLocation().getYaw() + 180f, p.getLocation().getPitch());
+                                                            targetX = 43 - offset;
                                                         }
 
                                                         tpLoc.setX(targetX);
-                                                        tpLoc.setPitch(p.getLocation().getPitch());
-
                                                         p.teleport(tpLoc);
                                                         break;
                                                     case 1:
@@ -1476,6 +1583,12 @@ public class MainCommand implements CommandExecutor {
                                         plugin.deadPlayers.add(args[1]);
                                         plugin.messagePlayer(p, "§c\uD83D\uDC80 §7| You died.");
                                         p.sendTitle("§c§lYou died.", "", 0, 20, 20);
+                                        if (plugin.gameRecaps.get(p.getName()) instanceof CrumbleClashRecap crumble) {
+                                            crumble.setSurvivalTime();
+                                        }
+                                        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                                            plugin.gameRecaps.get(args[1]).roundRecap();
+                                        }, 40L);
                                         p.playSound(p.getLocation(), Sound.ENTITY_ARMADILLO_UNROLL_START, 1F, 1F);
                                         plugin.ghostManager.addGhostPlayer(p.getName());
                                         Bukkit.getScheduler().runTaskLater(plugin, () -> {
@@ -1495,6 +1608,9 @@ public class MainCommand implements CommandExecutor {
                                                     plugin.killRecord.add(plugin.getPlayerDisplayName(data.attacker) + " §c⚔ " + plugin.getPlayerDisplayName(args[1]));
 
                                                     plugin.playerKillCount.merge(data.attacker, 1, Integer::sum);
+                                                    if (plugin.gameRecaps.get(data.attacker) instanceof CrumbleClashRecap crumble) {
+                                                        crumble.addKill();
+                                                    }
                                                     if (PlayerInfoConfig.get().getConfigurationSection("players").getKeys(false).contains(data.attacker)) {
                                                         PlayerInfoConfig.get().set("players." + data.attacker + ".kills", PlayerInfoConfig.get().getInt("players." + data.attacker + ".kills") + 1);
                                                         PlayerInfoConfig.save();
@@ -1523,6 +1639,7 @@ public class MainCommand implements CommandExecutor {
                                                 if (validKillCredit) {
                                                     if (isKiller) {
                                                         plugin.messagePlayer(player, "§e\uD83D\uDCB016 §7| " + plugin.formatKillMessage(data.attacker, p.getName()));
+                                                        plugin.showKillCard(player, p.getName(), "#BD0000");
                                                         plugin.earnPoints(player.getName(), 16, true);
                                                     } else {
                                                         plugin.messagePlayer(player, "§e\uD83D\uDCB03 §7| " + plugin.formatKillMessage(data.attacker, p.getName()));
@@ -1572,6 +1689,14 @@ public class MainCommand implements CommandExecutor {
                                             if (Objects.equals(plugin.winningTeam, "")) {
                                                 plugin.winningTeam = "NO TEAM";
                                             }
+
+                                            List<String> survivingPlayers = plugin.getPlayers().stream()
+                                                    .map(Player::getName)
+                                                    .filter((player) -> !plugin.deadPlayers.contains(player))
+                                                    .toList();
+
+                                            plugin.displaySurvivingPlayers(survivingPlayers);
+
                                             plugin.runningTimers.remove("crumbleclash");
                                             plugin.gameEnd();
                                         }
@@ -2320,6 +2445,48 @@ public class MainCommand implements CommandExecutor {
                     plugin.currentRound = 1;
                     plugin.startZoomoGo();
                     break;
+                case "testnametag":
+                    if(args.length > 1) {
+                        String text = args[1];
+                        plugin.nametagHandler.addSecondTag(p, text);
+                    }
+                    break;
+                case "removenametag":
+                    plugin.nametagHandler.removeSecondTag(p);
+                    break;
+                case "showallplayers":
+                    for(Player player : Bukkit.getOnlinePlayers()){
+                        for(Player player2 : Bukkit.getOnlinePlayers()){
+                            player.showPlayer(plugin, player2);
+                        }
+                    }
+                    break;
+                case "testpostgame":
+                    if(args.length > 1){
+                        int round = Integer.parseInt(args[1]);
+                        switch (round) {
+                            case 1:
+                                plugin.postFirstGame();
+                                break;
+                            default:
+                            plugin.postGame();
+                                break;
+                        }
+                    }
+                    break;
+                case "testkillcard":
+                    if(args.length > 1) {
+                        String name = args[1];
+                        plugin.showKillCard(p, name, "#FA3C3C");
+                    }
+                    break;
+
+                case "testfinalkillcard":
+                    if(args.length > 1) {
+                        String name = args[1];
+                        plugin.showKillCard(p, name, "#BD0000");
+                    }
+                    break;
                 case "testitembox":
                     plugin.summonItemBox(p.getLocation());
                     plugin.messagePlayer(p, "Item box summoned.");
@@ -2576,7 +2743,7 @@ public class MainCommand implements CommandExecutor {
                                     plugin.messagePlayer(p, "§8| §e\uD83D\uDC51 §8| " + plugin.getTeamDisplayName(args[1]) + "§e was §e§l1st §eto finish!");
                                 }
                                 plugin.teamCheckpoints.put(args[1], 6);
-                                
+
                                 plugin.slimeCheckpoints.replace(plugin.slimeCheckpoints.size(), placement + 1);
                                 plugin.finaleRoundOver(args[1]);
                             }

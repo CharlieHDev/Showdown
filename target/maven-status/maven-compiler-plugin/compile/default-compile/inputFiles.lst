@@ -1,12 +1,16 @@
+C:\Users\Charlie\IdeaProjects\Showdown2\src\main\java\me\chazzagram\showdown2\commands\DraftCommand.java
 C:\Users\Charlie\IdeaProjects\Showdown2\src\main\java\me\chazzagram\showdown2\commands\EmoteCommand.java
 C:\Users\Charlie\IdeaProjects\Showdown2\src\main\java\me\chazzagram\showdown2\commands\IndivLeaderCommand.java
 C:\Users\Charlie\IdeaProjects\Showdown2\src\main\java\me\chazzagram\showdown2\commands\LobbyMusicCommand.java
 C:\Users\Charlie\IdeaProjects\Showdown2\src\main\java\me\chazzagram\showdown2\commands\MainCommand.java
+C:\Users\Charlie\IdeaProjects\Showdown2\src\main\java\me\chazzagram\showdown2\commands\MessageCommand.java
 C:\Users\Charlie\IdeaProjects\Showdown2\src\main\java\me\chazzagram\showdown2\commands\ModeIndivCommand.java
 C:\Users\Charlie\IdeaProjects\Showdown2\src\main\java\me\chazzagram\showdown2\commands\PvPArenaCommand.java
+C:\Users\Charlie\IdeaProjects\Showdown2\src\main\java\me\chazzagram\showdown2\commands\ReplyCommand.java
 C:\Users\Charlie\IdeaProjects\Showdown2\src\main\java\me\chazzagram\showdown2\commands\TabCompleterCMD.java
 C:\Users\Charlie\IdeaProjects\Showdown2\src\main\java\me\chazzagram\showdown2\commands\TeamLeaderCommand.java
 C:\Users\Charlie\IdeaProjects\Showdown2\src\main\java\me\chazzagram\showdown2\expansions\MongoManager.java
+C:\Users\Charlie\IdeaProjects\Showdown2\src\main\java\me\chazzagram\showdown2\expansions\NametagHandler.java
 C:\Users\Charlie\IdeaProjects\Showdown2\src\main\java\me\chazzagram\showdown2\expansions\SpigotExpansion.java
 C:\Users\Charlie\IdeaProjects\Showdown2\src\main\java\me\chazzagram\showdown2\expansions\TiltifyChecker.java
 C:\Users\Charlie\IdeaProjects\Showdown2\src\main\java\me\chazzagram\showdown2\files\CraftalotConfig.java
@@ -20,6 +24,7 @@ C:\Users\Charlie\IdeaProjects\Showdown2\src\main\java\me\chazzagram\showdown2\fi
 C:\Users\Charlie\IdeaProjects\Showdown2\src\main\java\me\chazzagram\showdown2\files\PlayerConfig.java
 C:\Users\Charlie\IdeaProjects\Showdown2\src\main\java\me\chazzagram\showdown2\files\PlayerInfoConfig.java
 C:\Users\Charlie\IdeaProjects\Showdown2\src\main\java\me\chazzagram\showdown2\files\PresentsConfig.java
+C:\Users\Charlie\IdeaProjects\Showdown2\src\main\java\me\chazzagram\showdown2\files\ReadyStatsConfig.java
 C:\Users\Charlie\IdeaProjects\Showdown2\src\main\java\me\chazzagram\showdown2\files\SpectatorConfig.java
 C:\Users\Charlie\IdeaProjects\Showdown2\src\main\java\me\chazzagram\showdown2\files\TeamsConfig.java
 C:\Users\Charlie\IdeaProjects\Showdown2\src\main\java\me\chazzagram\showdown2\files\TeleportConfig.java
@@ -53,6 +58,7 @@ C:\Users\Charlie\IdeaProjects\Showdown2\src\main\java\me\chazzagram\showdown2\li
 C:\Users\Charlie\IdeaProjects\Showdown2\src\main\java\me\chazzagram\showdown2\listeners\PickupItemEvent.java
 C:\Users\Charlie\IdeaProjects\Showdown2\src\main\java\me\chazzagram\showdown2\listeners\PlayerChatEvent.java
 C:\Users\Charlie\IdeaProjects\Showdown2\src\main\java\me\chazzagram\showdown2\listeners\PlayerInteractionEvent.java
+C:\Users\Charlie\IdeaProjects\Showdown2\src\main\java\me\chazzagram\showdown2\listeners\PrivateMessageHandler.java
 C:\Users\Charlie\IdeaProjects\Showdown2\src\main\java\me\chazzagram\showdown2\listeners\ProjectileEvent.java
 C:\Users\Charlie\IdeaProjects\Showdown2\src\main\java\me\chazzagram\showdown2\listeners\ReadyEvent.java
 C:\Users\Charlie\IdeaProjects\Showdown2\src\main\java\me\chazzagram\showdown2\listeners\RiptideEvent.java
@@ -61,6 +67,12 @@ C:\Users\Charlie\IdeaProjects\Showdown2\src\main\java\me\chazzagram\showdown2\li
 C:\Users\Charlie\IdeaProjects\Showdown2\src\main\java\me\chazzagram\showdown2\listeners\VoteFrozenManager.java
 C:\Users\Charlie\IdeaProjects\Showdown2\src\main\java\me\chazzagram\showdown2\listeners\VoteSneakBombEvent.java
 C:\Users\Charlie\IdeaProjects\Showdown2\src\main\java\me\chazzagram\showdown2\listeners\VoteWalkEvent.java
+C:\Users\Charlie\IdeaProjects\Showdown2\src\main\java\me\chazzagram\showdown2\recaps\BridgeBuildersRecap.java
+C:\Users\Charlie\IdeaProjects\Showdown2\src\main\java\me\chazzagram\showdown2\recaps\CraftalotRecap.java
+C:\Users\Charlie\IdeaProjects\Showdown2\src\main\java\me\chazzagram\showdown2\recaps\CrumbleClashRecap.java
 C:\Users\Charlie\IdeaProjects\Showdown2\src\main\java\me\chazzagram\showdown2\recaps\DimensionDashRecap.java
 C:\Users\Charlie\IdeaProjects\Showdown2\src\main\java\me\chazzagram\showdown2\recaps\GameRecap.java
+C:\Users\Charlie\IdeaProjects\Showdown2\src\main\java\me\chazzagram\showdown2\recaps\PushPointRecap.java
+C:\Users\Charlie\IdeaProjects\Showdown2\src\main\java\me\chazzagram\showdown2\recaps\SlimeGolfRecap.java
+C:\Users\Charlie\IdeaProjects\Showdown2\src\main\java\me\chazzagram\showdown2\recaps\ZoomoGoRecap.java
 C:\Users\Charlie\IdeaProjects\Showdown2\src\main\java\me\chazzagram\showdown2\Showdown2.java

@@ -2,6 +2,8 @@ package me.chazzagram.showdown2.listeners;
 
 import me.chazzagram.showdown2.Showdown2;
 import me.chazzagram.showdown2.files.*;
+import me.chazzagram.showdown2.recaps.CrumbleClashRecap;
+import me.chazzagram.showdown2.recaps.PushPointRecap;
 import me.clip.placeholderapi.PlaceholderAPI;
 import net.md_5.bungee.api.ChatMessageType;
 import net.md_5.bungee.api.chat.TextComponent;
@@ -392,6 +394,7 @@ public class LastHitEvent implements Listener {
                     if (victim.getHealth() - e.getFinalDamage() <= 0) {
                         Bukkit.getWorld("build").spawnParticle(Particle.RAID_OMEN, victim.getLocation().clone().add(0, 1, 0), 20, 0.2, 0.5, 0.2, 0);
                         attacker.playSound(attacker.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 10, 2);
+                        plugin.showKillCard(attacker, victim.getName(), "#FA3C3C");
                         Bukkit.getScheduler().runTaskLater(plugin, () -> attacker.spigot().sendMessage(ChatMessageType.ACTION_BAR, TextComponent.fromLegacy(plugin.getPlayerDisplayName(victim.getName()) + " §7| §c♥§c§l0.0")), 1L);
                         for (Player p : Bukkit.getOnlinePlayers()) {
                             plugin.messagePlayer(p, "§c\uD83D\uDC80 §7| " + plugin.getPlayerDisplayName(victim.getName()) + " §7was slain by " + plugin.getPlayerDisplayName(attacker.getName()));
@@ -592,6 +595,7 @@ public class LastHitEvent implements Listener {
                 if (victim.getHealth() - e.getFinalDamage() <= 0) {
                     Bukkit.getWorld("build").spawnParticle(Particle.RAID_OMEN, victim.getLocation().clone().add(0,1,0), 20, 0.2, 0.5, 0.2, 0);
                     killer.playSound(killer.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 10, 2);
+                    plugin.showKillCard(killer, victim.getName(), "#BD0000");
                     Bukkit.getScheduler().runTaskLater(plugin, () -> killer.spigot().sendMessage(ChatMessageType.ACTION_BAR, TextComponent.fromLegacy(plugin.getPlayerDisplayName(victim.getName()) + " §7| §c♥§c§l0.0")), 1L);
                     for (Player p : Bukkit.getOnlinePlayers()) {
                         plugin.messagePlayer(p, "§c\uD83D\uDC80 §7| " + plugin.formatKillMessage(killer.getName(), victim.getName()));
@@ -672,6 +676,7 @@ public class LastHitEvent implements Listener {
                 if (victim.getHealth() - e.getFinalDamage() <= 0) {
                     Bukkit.getWorld("build").spawnParticle(Particle.RAID_OMEN, victim.getLocation().clone().add(0,1,0), 20, 0.2, 0.5, 0.2, 0);
                     killer.playSound(killer.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 10, 2);
+                    plugin.showKillCard(killer, victim.getName(), "#BD0000");
                     plugin.messagePlayer(victim, "§c\uD83D\uDC80 §7| §cYou died to " + plugin.getPlayerDisplayName(killer.getName()));
                     victim.sendTitle("§c§lYOU DIED.", "", 0, 40, 10);
                     plugin.playerKillCount.put(killer.getName(), plugin.playerKillCount.get(killer.getName()) + 1);
@@ -798,6 +803,7 @@ public class LastHitEvent implements Listener {
                     ppTeleportGUI.setItem(40, getRespawnLocs().get(3));
                     Bukkit.getWorld("build").spawnParticle(Particle.RAID_OMEN, victim.getLocation().clone().add(0,1,0), 20, 0.2, 0.5, 0.2, 0);
                     killer.playSound(killer.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 10, 2);
+                    plugin.showKillCard(killer, victim.getName(), "#FA3C3C");
                     Bukkit.getScheduler().runTaskLater(plugin, () -> killer.spigot().sendMessage(ChatMessageType.ACTION_BAR, TextComponent.fromLegacy(plugin.getPlayerDisplayName(victim.getName()) + " §7| §c♥§c§l0.0")), 1L);
 
                     if(plugin.finaleActive){
@@ -825,6 +831,9 @@ public class LastHitEvent implements Listener {
                     plugin.messagePlayer(victim, "§c\uD83D\uDC80 §7| §cYou died to " + plugin.getPlayerDisplayName(killer.getName()));
                     victim.playSound(victim.getLocation(), Sound.ENTITY_ARMADILLO_UNROLL_START, 1F, 1F);
                     plugin.playerKillCount.put(killer.getName(), plugin.playerKillCount.get(killer.getName()) + 1);
+                    if (plugin.gameRecaps.get(killer.getName()) instanceof PushPointRecap push) {
+                        push.addKill();
+                    }
                     if(PlayerInfoConfig.get().getConfigurationSection("players").getKeys(false).contains(killer.getName())) {
                         PlayerInfoConfig.get().set("players." + killer.getName() + ".kills", PlayerInfoConfig.get().getInt("players." + killer.getName() + ".kills") + 1);
                         PlayerInfoConfig.save();

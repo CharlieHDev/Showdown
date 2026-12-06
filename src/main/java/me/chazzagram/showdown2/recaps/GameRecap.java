@@ -38,7 +38,7 @@ public interface GameRecap {
         String team = PlayerConfig.get().getString("players." + getPlayerName() + ".team");
 
         p.sendMessage("§8");
-        p.sendMessage(getPlugin().hex("#FF5736") + "ᴛᴇᴀᴍ ᴘᴇʀғᴏʀᴍᴀɴᴄᴇ ᴛʜɪs ɢᴀᴍᴇ:");
+        p.sendMessage(getPlugin().hex("#FF5736") + "§lᴛᴇᴀᴍ ᴘᴇʀғᴏʀᴍᴀɴᴄᴇ ᴛʜɪs ɢᴀᴍᴇ:");
 
         List<Map.Entry<String, Integer>> sorted = scores.entrySet().stream()
                 .filter((score) -> Objects.equals(PlayerConfig.get().getString("players." + score.getKey() + ".team"), team))

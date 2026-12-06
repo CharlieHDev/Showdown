@@ -76,19 +76,36 @@ public class SpigotExpansion extends PlaceholderExpansion {
         return true;
     }
 
-    public String getPlayerCard(Player receiver, String player, String team) {
+    public String getPlayerCard(Player receiver, String player, String team, boolean head) {
 
-        String playerHead = PlaceholderAPI.setPlaceholders(receiver, "%chathead_other:" + player + "%");
+        head = false;
 
-        if(Bukkit.getPlayer(player) == null) return playerHead + plugin.hex(teamColours.get(team).get(2)) + "§o " + player;
-        if(player.equals(receiver.getName())) return playerHead + teamColours.get(team).get(0) + " " + player;
-        else return playerHead + plugin.hex(teamColours.get(team).get(1)) + " " + player;
+        String playerHead = head ? PlaceholderAPI.setPlaceholders(receiver, "%chathead_other:" + player + "%") : "";
+
+        if(Bukkit.getPlayer(player) == null) return playerHead + plugin.hex(teamColours.get(team).get(2)) + "§o " + player + "§r";
+        if(plugin.deadPlayers.contains(player)) return playerHead + plugin.hex(teamColours.get(team).get(2)) + "§m " + player + "§r";
+        if(player.equals(receiver.getName())) return playerHead + teamColours.get(team).get(0) + " " + player + "§r";
+        else return playerHead + plugin.hex(teamColours.get(team).get(1)) + " " + player + "§r";
     }
 
     @Override
     public String onPlaceholderRequest(Player p, String params) {
         List<String> leaderteams = new ArrayList<>(plugin.sortByValue().keySet());
         List<Integer> leaderteampoints = new ArrayList<>(plugin.sortByValue().values());
+
+        List<String> placementToString = List.of(
+                "§e§l1sᴛ", "§7§l2ɴᴅ", "§6§l3ʀᴅ", "§f§l4ᴛʜ", "§f§l5ᴛʜ", "§f§l6ᴛʜ", "§f§l7ᴛʜ", "§f§l8ᴛʜ",
+                "§f§l9ᴛʜ", "§f§l10ᴛʜ", "§f§l11ᴛʜ", "§f§l12ᴛʜ", "§f§l13ᴛʜ", "§f§l14ᴛʜ", "§f§l15ᴛʜ", "§f§l16ᴛʜ",
+                "§f§l17ᴛʜ", "§f§l18ᴛʜ", "§f§l19ᴛʜ", "§f§l20ᴛʜ", "§f§l21sᴛ", "§f§l22ɴᴅ", "§f§l23ʀᴅ", "§f§l24ᴛʜ",
+                "§f§l25ᴛʜ", "§f§l26ᴛʜ", "§f§l27ᴛʜ", "§f§l28ᴛʜ", "§f§l29ᴛʜ", "§f§l30ᴛʜ", "§f§l31sᴛ", "§f§l32ɴᴅ"
+        );
+
+        List<String> readystatsplayers = new ArrayList<>(plugin.getReadyCheckLeaderboard().keySet());
+        List<Double> readystatsaverages = new ArrayList<>(plugin.getReadyCheckLeaderboard().values());
+
+        List<String> fullmodeteams = new ArrayList<>(plugin.sortTeamsMapFormatted(plugin.modeTeamFullPoints).keySet());
+        List<Integer> fullmodeteampoints = new ArrayList<>(plugin.sortTeamsMapFormatted(plugin.modeTeamFullPoints).values());
+
         List<String> modeteams = new ArrayList<>(plugin.sortMap(plugin.modeTeamPoints).keySet());
         List<Integer> modeteampoints = new ArrayList<>(plugin.sortMap(plugin.modeTeamPoints).values());
         List<String> craftPlayers = new ArrayList<>(plugin.sortMap(plugin.craftTop).keySet());
@@ -111,6 +128,119 @@ public class SpigotExpansion extends PlaceholderExpansion {
         if (p == null) {
             return "";
         }
+
+        if (params.startsWith("tabtopteaminfo_")) {
+            List<String> teamLeaderboard;
+            List<Integer> teamPointsLeaderboard;
+            switch(plugin.currentMode) {
+                case "Lobby":
+                case "Void":
+                case "Voting":
+                case "Start":
+                    teamLeaderboard = leaderteams;
+                    teamPointsLeaderboard = leaderteampoints;
+                    break;
+                default:
+                    teamLeaderboard = fullmodeteams;
+                    teamPointsLeaderboard = fullmodeteampoints;
+                    break;
+            }
+            // tabtopteaminfo_(position)
+            int position4;
+            try {
+                position4 = Integer.parseInt(params.substring("tabtopteaminfo_".length())) - 1;
+            } catch (NumberFormatException e) {
+                return "None.";
+            }
+
+            if (position4 < 0 || position4 >= teamLeaderboard.size()) return "None.";
+
+            if(!plugin.teamShown[position4]) {
+                return formatLine("§8§lMystery Team", "§7§l\uD83D\uDCB00000", 150);
+            }
+
+            String team = teamLeaderboard.get(position4);
+            if (team == null) return "None.";
+
+            return formatLine(plugin.getTeamDisplayName(team), "§e§l\uD83D\uDCB0" + teamPointsLeaderboard.get(position4), 150);
+        }
+
+        if (params.startsWith("tabtopteamicon_")) {
+            // tabtopteamicon_(position)
+            int position3;
+            try {
+                position3 = Integer.parseInt(params.substring("tabtopteamicon_".length())) - 1;
+            } catch (NumberFormatException e) {
+                return "\uD835\uDFCE";
+            }
+
+            if (position3 < 0 || position3 >= leaderteams.size()) return "\uD835\uDFCE";
+
+            String team = leaderteams.get(position3);
+            if (team == null) return "\uD835\uDFCE";
+
+            return formatLine(largeTeamIcons.getOrDefault(team, "\uD835\uDFCE"), "", 50);
+        }
+
+        if (params.startsWith("tabtopteammate_")) {
+            String output;
+            List<String> teamLeaderboard;
+            switch(plugin.currentMode) {
+                case "Lobby":
+                case "Void":
+                case "Voting":
+                case "Start":
+                    teamLeaderboard = leaderteams;
+                    break;
+                default:
+                    teamLeaderboard = fullmodeteams;
+                    break;
+            }
+            // tabtopteammate_(position)_(teammate)
+            String[] split = params.substring("tabtopteammate_".length()).split("_");
+            if (split.length != 2) return "";
+
+            int position2;
+            int number;
+            try {
+                position2 = Integer.parseInt(split[0]) - 1;
+                number = Integer.parseInt(split[1]) - 1;
+            } catch (NumberFormatException e) {
+                output = "";
+                return formatLine(output, "", 150);
+            }
+
+
+            if (position2 < 0 || position2 >= teamLeaderboard.size()) { output = ""; return formatLine(output, "", 150); }
+
+            if(!plugin.teamShown[position2]) {
+                return formatLine("  §8§m--------§f", "", 150);
+            }
+
+            String team = teamLeaderboard.get(position2);
+            if (team == null) { output = ""; return formatLine(output, "", 150); }
+
+            List<String> teamPlayers = TeamsConfig.get().getStringList("teams." + team + ".players");
+
+            if (number < 0 || number >= teamPlayers.size()) {
+                        output = "  §8§m--------§f";
+                return formatLine(output, "", 150);
+            }
+
+            if (number == 3 && teamPlayers.size() > 4) {
+                output = "§8§o..." + (teamPlayers.size() - 3) + " more.";
+                return formatLine(output, "", 150);
+            }
+
+            if (number <= 3) {
+                output = getPlayerCard(p, teamPlayers.get(number), team, false);
+                return formatLine(output, "", 150);
+            }
+
+            output = "";
+            return formatLine(output, "", 150);
+        }
+
         if (params.startsWith("teammate_")) {
             String path = "players." + p.getName();
             if (!PlayerConfig.get().contains(path)) return "";
@@ -137,7 +267,7 @@ public class SpigotExpansion extends PlaceholderExpansion {
             }
 
             if (number <= 3) {
-                return "§7§l  ⤷§f " + getPlayerCard(p, teamPlayers.get(number), team);
+                return "§7§l  ⤷§f " + getPlayerCard(p, teamPlayers.get(number), team, true);
             }
 
             return "";
@@ -157,6 +287,23 @@ public class SpigotExpansion extends PlaceholderExpansion {
                         }
                     }
                     return formatLine(plugin.getPlayerDisplayName(indivNames.get(number)), "§e§l\uD83D\uDCB0" + indivPoints.get(number).toString(), width);
+                } else {
+                    return formatLine("§7N/A", "§7N/A", width);
+
+                }
+            } catch (NumberFormatException e) {
+                return formatLine("§7I/N", "§7I/N", 126);
+            }
+        }
+        if (params.startsWith("readystats_")) {
+            try {
+                int number = Integer.parseInt(params.substring("readystats_".length())) - 1;
+                int width = 126;
+                if (number > 8) {
+                    width -= 6;
+                }
+                if (number >= 0 && number < readystatsplayers.size()) {
+                    return formatLine(plugin.getPlayerDisplayName(readystatsplayers.get(number)), "§a#" + String.format(Locale.US, "%.2f", readystatsaverages.get(number)), width);
                 } else {
                     return formatLine("§7N/A", "§7N/A", width);
 
@@ -227,6 +374,23 @@ public class SpigotExpansion extends PlaceholderExpansion {
 
         }
         switch (params) {
+            case "personalreadystat":
+                if(!readystatsplayers.contains(p.getName())) {
+                    return "§70ᴛʜ " + formatLine("§7N/A", "§7N/A", 126);
+                }
+                int width = 126;
+
+                int placement = 0;
+                for(String player : readystatsplayers) {
+                    if(Objects.equals(player, p.getName())) {
+                        if (placement > 8) {
+                            width -= 6;
+                        }
+                        return placementToString.get(placement) + " " + formatLine(plugin.getPlayerDisplayName(readystatsplayers.get(placement)), "§a#" + String.format(Locale.US, "%.2f", readystatsaverages.get(placement)), width);
+                    }
+                    placement++;
+                }
+                return "§70ᴛʜ " + formatLine("§7N/A", "§7N/A", 126);
             case "largeteamicon":
                 if(PlayerConfig.get().getConfigurationSection("players").getKeys(false).contains(p.getName())){
                     String team = PlayerConfig.get().getString("players." + p.getName() + ".team");
@@ -1414,7 +1578,7 @@ public class SpigotExpansion extends PlaceholderExpansion {
                 if(plugin.finaleFirstTeamRevealed && plugin.finaleSecondTeamRevealed) {
                     return plugin.getFinaleScoreboard();
                 } else {
-                    return "&f\uD83E\uDED3 \uD83E\uDED3 \uD83E\uDD57 \uD83C\uDF73 \uD83E\uDD57 \uD83E\uDED3 \uD83E\uDED3";
+                    return "§f\uD83E\uDED3 \uD83E\uDED3 \uD83E\uDD57 \uD83C\uDF73 \uD83E\uDD57 \uD83E\uDED3 \uD83E\uDED3";
                 }
 
 
@@ -1433,6 +1597,10 @@ public class SpigotExpansion extends PlaceholderExpansion {
 
     private String getTopTeamLine(int line, int position, Player player) {
         List<String> leaderteams = new ArrayList<>(plugin.sortByValue().keySet());
+        List<Integer> leaderteampoints = new ArrayList<>(plugin.sortByValue().values());
+        if(leaderteampoints.stream().distinct().limit(2).count() <= 1) {
+            leaderteams = List.of("RubyRaiders", "AmberAmbushers", "TopazTroopers", "KyaniteKillers", "DiamondDestroyers", "SapphireSoldiers", "SmithsoniteSlayers", "CrystalCrashers");
+        }
         int teamCount = leaderteams.size();
 
         if (line == 1) {
@@ -1448,6 +1616,9 @@ public class SpigotExpansion extends PlaceholderExpansion {
     private String getTeamLine(int index, Player player) {
         List<String> leaderteams = new ArrayList<>(plugin.sortByValue().keySet());
         List<Integer> leaderteampoints = new ArrayList<>(plugin.sortByValue().values());
+        if(leaderteampoints.stream().distinct().limit(2).count() <= 1) {
+            leaderteams = List.of("RubyRaiders", "AmberAmbushers", "TopazTroopers", "KyaniteKillers", "DiamondDestroyers", "SapphireSoldiers", "SmithsoniteSlayers", "CrystalCrashers");
+        }
 
         int position = index + 1;
 

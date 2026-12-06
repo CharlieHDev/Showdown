@@ -102,7 +102,9 @@ public class VoteWalkEvent implements Listener {
                     if(!event.getPlayer().getPassengers().isEmpty()) { event.getPlayer().setAllowFlight(false); return; }
                     if (block.getType() != Material.AIR && !plugin.runningTimers.containsKey(event.getPlayer().getName() + "dj")) {
                         event.getPlayer().setAllowFlight(true);
-                        event.getPlayer().spigot().sendMessage(ChatMessageType.ACTION_BAR, TextComponent.fromLegacy("§eDOUBLE JUMP READY!"));
+                        if(!plugin.runningTimers.containsKey(event.getPlayer().getName() + "killcard")) {
+                            event.getPlayer().spigot().sendMessage(ChatMessageType.ACTION_BAR, TextComponent.fromLegacy("§eDOUBLE JUMP READY!"));
+                        }
                     }
                     if (block.getType() != Material.AIR && plugin.lifeCap && plugin.zoomoLives.get(event.getPlayer().getName()) == 2) {
                         plugin.zoomoLives.replace(event.getPlayer().getName(), 1);
